@@ -198,6 +198,8 @@ details.adv[open]>summary{margin-bottom:4px}
 .skin-state-item{border:1px solid var(--line);border-radius:var(--r-lg);padding:6px;background:#fff;display:flex;flex-direction:column;gap:5px;min-width:0}
 .skin-state-item.warn{border-color:#F0DFC0;background:#FFFCF7}
 .skin-state-item.missing{border-color:#F3CACA;background:var(--err-bg)}
+.skin-state-item.optional{border-color:#DCE3EC;background:#FAFBFD}
+.skin-state-item.optional .skin-state-badge{background:#EEF1F5;color:#67748A}
 .skin-state-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .skin-state-name{font-size:var(--fs-xs);font-weight:600;color:var(--t1)}
 .skin-state-badge{font-size:9px;border-radius:999px;padding:0 5px;line-height:15px;background:var(--ok-bg);color:#2F7A57;white-space:nowrap}

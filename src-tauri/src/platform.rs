@@ -22,7 +22,8 @@ mod imp {
     use super::WorkArea;
     use windows_sys::Win32::Foundation::{POINT, RECT};
     use windows_sys::Win32::Graphics::Gdi::{
-        GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST,
     };
     use windows_sys::Win32::System::DataExchange::{
         CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
@@ -30,8 +31,9 @@ mod imp {
     use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetCursorPos, GetForegroundWindow, SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST,
-        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowRect, IsIconic,
+        IsWindowVisible, SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     };
 
     /// 光标所在显示器的工作区；取不到时返回一个保守的 1920×1040 区域。
@@ -106,6 +108,48 @@ mod imp {
             unsafe {
                 SetForegroundWindow(hwnd as _);
             }
+        }
+    }
+
+    /// 前台窗口是否全屏覆盖了所在显示器（全屏演示 / 视频 / 游戏 / 远程桌面）。
+    ///
+    /// 散步的自动抑制依赖这个判断：全屏场景下桌宠应主动让路。
+    /// 桌面 / 任务栏等系统外壳窗口即使铺满屏幕也不算全屏应用。
+    pub fn foreground_is_fullscreen() -> bool {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+                return false;
+            }
+            let mut buf = [0u16; 256];
+            let n = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            let cls = if n > 0 {
+                String::from_utf16_lossy(&buf[..n as usize])
+            } else {
+                String::new()
+            };
+            if matches!(
+                cls.as_str(),
+                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
+                return false;
+            }
+            let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info: MONITORINFO = std::mem::zeroed();
+            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(mon, &mut info) == 0 {
+                return false;
+            }
+            let mut rect: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return false;
+            }
+            // 允许 1px 误差（部分最大化窗口会略超出显示器边界）
+            let m = info.rcMonitor;
+            rect.left <= m.left + 1
+                && rect.top <= m.top + 1
+                && rect.right >= m.right - 1
+                && rect.bottom >= m.bottom - 1
         }
     }
 
@@ -238,6 +282,10 @@ mod imp {
         0
     }
 
+    pub fn foreground_is_fullscreen() -> bool {
+        false
+    }
+
     pub fn set_foreground(_hwnd: usize) {}
 
     pub fn mouse_left_down() -> bool {
@@ -262,7 +310,7 @@ mod imp {
 }
 
 pub use imp::{
-    acquire_single_instance, clipboard_read_text, cursor_pos, foreground_window, mouse_left_down,
-    open_external_url, reveal_in_file_manager, set_foreground, set_topmost, watch_second_launch,
-    work_area_at,
+    acquire_single_instance, clipboard_read_text, cursor_pos, foreground_is_fullscreen,
+    foreground_window, mouse_left_down, open_external_url, reveal_in_file_manager, set_foreground,
+    set_topmost, watch_second_launch, work_area_at,
 };

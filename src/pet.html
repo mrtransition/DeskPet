@@ -44,6 +44,8 @@ body { cursor: default; }
 .pet.has-img.state-sleep .pet-img { animation: pBob 5.5s ease-in-out infinite; }
 .pet.has-img.state-happy .pet-img { animation: pJump .85s ease-in-out 2; }
 .pet.has-img.state-error .pet-img { animation: pShake .5s ease-in-out 2; }
+/* 桌面散步：内置矢量皮肤自带慢走循环；自定义皮肤包需要提供 walk 状态 */
+.pet.has-img.state-walk .pet-img { animation: pWalkBob .42s ease-in-out infinite; }
 .pet .p-body, .pet .p-head, .pet .p-ear { fill: var(--fur); }
 .pet .p-belly, .pet .p-paw { fill: var(--belly); }
 .pet .p-ear-in { fill: #F6B6C2; opacity: .55; }
@@ -87,6 +89,26 @@ body { cursor: default; }
 .state-happy .p-sparkle .sp1 { animation: pTwinkle 1.6s ease-in-out infinite; }
 .state-happy .p-sparkle .sp2 { animation: pTwinkle 1.6s .5s ease-in-out infinite; }
 .state-error .pet-root { animation: pShake .5s ease-in-out 2; }
+/* 走路：身体轻微起伏 + 左右摇摆，前爪交替迈步（约 8–12fps 的慢走节奏） */
+.state-walk .pet-root { animation: pWalkBob .42s ease-in-out infinite; }
+.state-walk .p-tail { animation: pTail 1.1s ease-in-out infinite; }
+.state-walk .paw-l { animation: pStep .42s ease-in-out infinite alternate; }
+.state-walk .paw-r { animation: pStep .42s ease-in-out infinite alternate-reverse; }
+.pet.walk-pause .pet-root,
+.pet.walk-pause .pet-img,
+.pet.walk-pause .p-tail,
+.pet.walk-pause .paw-l,
+.pet.walk-pause .paw-r { animation-play-state: paused; }
+@keyframes pWalkBob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  25% { transform: translateY(-2px) rotate(0deg); }
+  50% { transform: translateY(0) rotate(1.5deg); }
+  75% { transform: translateY(-2px) rotate(0deg); }
+}
+@keyframes pStep {
+  from { transform: translate(-2.5px, -1.5px); }
+  to { transform: translate(2.5px, 1px); }
+}
 @keyframes pBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @keyframes pBlink { 0%, 93.5%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(.08); } }
 @keyframes pTail { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(16deg); } }
@@ -146,8 +168,8 @@ body { cursor: default; }
         <path class="p-tail" d="M86 84 C104 84 110 66 100 54"/>
         <ellipse class="p-body" cx="60" cy="80" rx="32" ry="24"/>
         <ellipse class="p-belly" cx="60" cy="86" rx="18" ry="13"/>
-        <ellipse class="p-paw" cx="47" cy="102" rx="6.5" ry="3.5"/>
-        <ellipse class="p-paw" cx="73" cy="102" rx="6.5" ry="3.5"/>
+        <ellipse class="p-paw paw-l" cx="47" cy="102" rx="6.5" ry="3.5"/>
+        <ellipse class="p-paw paw-r" cx="73" cy="102" rx="6.5" ry="3.5"/>
         <path class="p-ear" d="M38 42 L32 20 L54 33 Z"/>
         <path class="p-ear" d="M82 42 L88 20 L66 33 Z"/>
         <path class="p-ear-in" d="M40 38 L36 26 L50 34 Z"/>
@@ -194,6 +216,7 @@ body { cursor: default; }
 
 <script src="shared.js"></script>
 <script src="i18n.js"></script>
+<script src="walk-path.js"></script>
 <script>
 'use strict';
 const pet = $id('pet');
@@ -210,6 +233,8 @@ let menuPetLeft = 0;         // 菜单态下宠物在窗口内的偏移，保证
 let menuPetTop = 0;
 let stateTimer = null, savePosTimer = null, miniTimer = null, bubbleFollowTimer = null;
 let petState = 'idle';
+/* 状态优先级：walk 只高于 idle / sleep，任何交互状态都能立刻打断散步 */
+const STATE_PRIORITY = { error: 8, talk: 7, click: 7, drag: 6, work: 5, happy: 4, walk: 3, idle: 2, sleep: 1 };
 
 function updateTransform() {
   // transform-origin 为舞台 (130,164)，offset 需按缩放换算，保证宠物不跳变
@@ -236,6 +261,8 @@ async function setWindowSize(w, h) {
   try { await invoke('pet_set_size', { w, h }); } catch (e) { /* 忽略 */ }
 }
 async function grow(h, w) {
+  // 气泡 / 菜单需要放大窗口时不能继续散步（窗口尺寸变化会打断行走轨迹）
+  if (walking) await stopWalk('grow');
   const target = h || 220;
   const targetW = w || 260;
   grown = true;
@@ -411,11 +438,22 @@ function applyCustomSkin() {
     petImg.removeAttribute('src');
   }
 }
-function setPetState(s) {
+function setPetState(s, opts) {
+  const prev = petState;
+  // 散步期间拒绝低优先级状态（idle / sleep）把她从走路中“抢”走；
+  // 高优先级状态（点击 / 对话 / 拖拽 / 工作 / 错误）则立即叫停散步。
+  if (walking && s !== 'walk' && !(opts && opts.force)) {
+    const rank = STATE_PRIORITY[s] || 0;
+    if (rank <= STATE_PRIORITY.walk) return;
+    stopWalk('interrupt');
+  }
   clearTimeout(stateTimer);
   const skinChanged = s !== petState;
   petState = s;
   pet.className = pet.className.replace(/state-\w+/g, '').trim() + ' state-' + s;
+  // 新的闲置周期：从交互 / 工作 / 睡眠回到 idle 时重置散步次数；
+  // 散步结束回到 idle 不算新周期，避免同一闲置周期内无限散步。
+  if (s === 'idle' && prev !== 'idle' && prev !== 'walk') idleCycleWalks = 0;
   // 皮肤包按状态取帧；单图 / 内置皮肤不需要在每次状态切换时重算
   if (skinChanged && S && S.settings && S.settings.skinPack) applyCustomSkin();
   if (s === 'click') stateTimer = setTimeout(() => { if (petState === 'click') setPetState('idle'); }, 430);
@@ -428,6 +466,8 @@ let dragInfo = null;
 pet.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   e.preventDefault();
+  // 任何左键交互都立刻终止散步（状态机在 click/drag 前先停）
+  if (walking) stopWalk('click');
   dragInfo = { sx: e.clientX, sy: e.clientY, moved: false };
   window.addEventListener('mousemove', onPetMove);
   window.addEventListener('mouseup', onPetUp);
@@ -527,6 +567,8 @@ tListen('pet-outside-click', async () => {
 pet.addEventListener('contextmenu', async e => {
   e.preventDefault();
   if (menuOpen) return;
+  lastUserAction = Date.now();
+  if (walking) await stopWalk('menu');
   // 迷你气泡等已让窗口变大时先还原，确保菜单布局以宠物的真实屏幕位置为锚
   if (grown) await shrink();
   menuOpen = true;
@@ -580,6 +622,29 @@ pet.addEventListener('contextmenu', async e => {
         await shrink();
         invoke('set_dnd', { on });
       } },
+    { icon: '🚶', label: t('pet.walk'), check: walkCfg().enabled, onClick: async () => {
+        const on = !walkCfg().enabled;
+        if (!on) stopWalk('off');
+        if (S.settings.walk) S.settings.walk.enabled = on;
+        await shrink();
+        invoke('set_walk_enabled', { on }).catch(() => { });
+        if (on && !walkSkinReady()) toast(t('pet.walkNoSkin'), 'warn');
+        else toast(on ? t('pet.walkOn') : t('pet.walkOff'), 'ok');
+      } },
+    { icon: '🎯', label: t('pet.focus'), check: !!S.settings.focusMode, onClick: async () => {
+        const on = !S.settings.focusMode;
+        S.settings.focusMode = on;
+        if (on) {
+          // 专注模式与 work 状态联动；散步立即暂停
+          stopWalk('focus');
+          setPetState('work');
+        } else if (petState === 'work') {
+          setPetState('idle');
+        }
+        await shrink();
+        invoke('set_focus_mode', { on }).catch(() => { });
+        toast(on ? t('pet.focusOn') : t('pet.focusOff'), 'ok');
+      } },
     { icon: '📍', label: t('pet.resetPos'), onClick: async () => { await shrink(); invoke('reset_pet_pos'); } },
   ], 0, 0, {
     // 菜单紧贴宠物左/右侧（由后端按工作区空间决定）、竖直居中对齐宠物
@@ -597,8 +662,8 @@ document.addEventListener('mousedown', e => {
 /* 窗口移动后持久化位置（拖拽结束由 onMoved 捕获） */
 let unlistenMoved = null;
 curWin.onMoved(async () => {
-  // 菜单/迷你气泡态窗口位置不代表宠物位置，此时不保存也不重排气泡
-  if (grown) return;
+  // 菜单/迷你气泡态窗口位置不代表宠物位置；散步态由散步循环统一落盘
+  if (grown || walking) return;
   clearTimeout(savePosTimer);
   savePosTimer = setTimeout(async () => {
     if (grown) return;  // 定时器执行前可能已进入菜单/气泡态
@@ -623,6 +688,147 @@ curWin.onResized(async ev => {
     }
   } catch (e) { }
 });
+
+/* ---- 桌面散步（walk） ----
+   设计原则：低优先级、默认关闭、多重自动抑制。
+   窗口只做低频小幅移动，行走动画由前端承担；每次移动前由主进程重新检查
+   免打扰 / 专注模式 / 全屏应用，任何交互都会立即叫停。 */
+let walking = false;
+let walkStarting = false;
+let walkGen = 0;
+let walkPaused = false;
+let idleCycleWalks = 0;
+let lastWalkEnd = 0;
+let knownFocusMode = false;
+
+function walkCfg() {
+  const d = S && S.settings ? S.settings.walk : null;
+  if (!d || typeof d !== 'object') {
+    return { enabled: false, idleSec: 120, maxPerCycle: 1, distance: 'medium' };
+  }
+  return {
+    enabled: d.enabled === true,
+    idleSec: clampNum(d.idleSec, 30, 600, 120),
+    maxPerCycle: Math.round(clampNum(d.maxPerCycle, 0, 3, 1)),
+    distance: ['short', 'medium', 'long'].includes(d.distance) ? d.distance : 'medium',
+  };
+}
+// 没有行走动画的皮肤不参与散步：内置矢量皮肤自带 walk；皮肤包需显式提供；
+// 单图 / GIF 形象按设计回退为仅 idle 行为。
+function walkSkinReady() {
+  const pack = S && S.settings ? S.settings.skinPack : null;
+  if (pack && pack.format === 'codex' && (pack.rows || []).length) {
+    // Codex 行名是契约固定的；只有维护工具显式把 walk 映射到某一行才散步，
+    // 不默认拿 running 行冒充行走素材。
+    const want = pack.states && pack.states.walk;
+    if (!want) return false;
+    return (pack.rows || []).some(r => r && r.name === want);
+  }
+  if (pack && pack.files) {
+    const st = pack.states || {};
+    return !!(st.walk && pack.files[st.walk]);
+  }
+  if (S && S.settings && S.settings.customSkin && S.settings.customSkin.data) return false;
+  return true;
+}
+async function stopWalk(reason) {
+  if (!walking) return;
+  walking = false;
+  walkGen++;
+  walkPaused = false;
+  pet.classList.remove('walk-pause');
+  lastWalkEnd = Date.now();
+  if (petState === 'walk') setPetState('idle', { force: true });
+  // 散步过程中 onMoved 不落盘，结束时统一保存最终位置。
+  // 调用方若紧接着要改变窗口尺寸（气泡 / 菜单），应先 await 本函数。
+  try { await invoke('pet_save_pos'); } catch (e) { }
+}
+// 低频移动一段：每 200ms 走约 3px，避免「窗口在跳」；接近边缘或被夹住时
+// 反向继续而不是硬停，一次散步最多掉头一次。返回 { ok, x, turned }。
+async function walkLeg(gen, dir, ticks, stepCss, plan, x, deadline, allowTurn) {
+  let turned = false;
+  for (let i = 0; i < ticks; i++) {
+    if (gen !== walkGen || !walking || Date.now() >= deadline) return { ok: false, x, turned };
+    await sleep(plan.tickMs);
+    if (gen !== walkGen || !walking || Date.now() >= deadline) return { ok: false, x, turned };
+    let r;
+    try { r = await invoke('pet_walk_move', { dx: dir * stepCss, dy: 0 }); }
+    catch (e) { return { ok: false, x, turned }; }
+    if (gen !== walkGen || !walking) return { ok: false, x, turned };
+    if (r.stop) { stopWalk(r.reason || 'suppressed'); return { ok: false, x, turned }; }
+    const nx = Number(r.x);
+    if (!Number.isFinite(nx)) return { ok: false, x, turned };
+    if (r.clamped || nx === x) {
+      if (allowTurn && !turned) {
+        const t = WalkPath.turn(nx, dir, plan, true, turned);
+        if (t.turned) {
+          turned = true; dir = t.dir; x = nx;
+          await sleep(300);  // 掉头时短暂停脚，比瞬间反向更自然
+          continue;
+        }
+      }
+      return { ok: true, x: nx, turned };  // 路径自然结束，不算异常
+    }
+    const t = WalkPath.turn(nx, dir, plan, false, turned);
+    if (t.turned) {
+      turned = true; dir = t.dir; x = nx;
+      await sleep(300);
+      continue;
+    }
+    x = nx;
+  }
+  return { ok: true, x, turned };
+}
+async function walkJourney(gen, info, cfg) {
+  const plan = WalkPath.plan(info, cfg);
+  if (!plan) return;
+  const startedAt = Date.now();
+  // 含一次 1–2s 停顿，整体不超过 15s（设计方案 1.3 的时长上限）
+  const deadline = startedAt + Math.min(15000, plan.budgetMs + 1600);
+  let x = info.x;
+  const first = await walkLeg(gen, plan.dir, plan.ticks, plan.stepCss, plan, x, deadline, true);
+  if (!first.ok || gen !== walkGen) return;
+  x = first.x;
+  // 到达目标点 / 边缘掉头后停顿 1–2 秒（走路动画暂停，看起来在喘口气）
+  walkPaused = true;
+  pet.classList.add('walk-pause');
+  await sleep(1000 + Math.random() * 900);
+  walkPaused = false;
+  pet.classList.remove('walk-pause');
+  if (gen !== walkGen) return;
+  // 没因边缘掉头时，一半概率原路返回；剩余预算不足则直接结束
+  const remainTicks = Math.floor((deadline - Date.now() - 100) / plan.tickMs);
+  if (!first.turned && Math.random() < 0.5 && remainTicks >= 5) {
+    await walkLeg(gen, -plan.dir, Math.min(plan.ticks, remainTicks), plan.stepCss, plan, x, deadline, true);
+  }
+}
+async function walkMaybeStart() {
+  if (walking || walkStarting || grown || menuOpen) return;
+  if (!S || !S.settings) return;
+  const cfg = walkCfg();
+  if (!cfg.enabled || S.settings.focusMode || S.settings.dnd) return;
+  if (petState !== 'idle' && petState !== 'sleep') return;
+  if (idleCycleWalks >= cfg.maxPerCycle) return;
+  const idleMs = cfg.idleSec * 1000;
+  const now = Date.now();
+  if (now - lastUserAction < idleMs) return;
+  if (lastWalkEnd && now - lastWalkEnd < idleMs) return;
+  if (!walkSkinReady()) return;
+  walkStarting = true;
+  let info;
+  try { info = await invoke('pet_walk_info'); }
+  catch (e) { walkStarting = false; return; }
+  walkStarting = false;
+  if (!info || info.suppressed || !info.enabled) return;
+  if (petState !== 'idle' && petState !== 'sleep') return;
+  walking = true;
+  const gen = ++walkGen;
+  idleCycleWalks++;
+  setPetState('walk', { force: true });
+  try { await walkJourney(gen, info, cfg); }
+  catch (e) { reportClientError('散步中断', e); }
+  if (gen === walkGen) stopWalk('done');
+}
 
 /* ---- 主动搭话 ---- */
 let lastUserAction = Date.now();
@@ -672,6 +878,8 @@ miniBubble.addEventListener('click', async () => {
 /* ---- 事件 ---- */
 tListen('chat-state', ev => {
   const s = ev.payload && ev.payload.state;
+  // 对话开始 / 状态变化都属于用户交互，重置散步的闲置计时
+  lastUserAction = Date.now();
   if (['work', 'talk', 'idle', 'error'].includes(s)) setPetState(s);
 });
 tListen('reminder-fx', ev => {
@@ -715,8 +923,12 @@ tListen('clipboard-changed', ev => {
 tListen('dnd-changed', ev => {
   const on = !!(ev.payload && ev.payload.on);
   if (S && S.settings) S.settings.dnd = on;
-  if (on) setPetState('sleep');
-  else if (petState === 'sleep') setPetState('idle');
+  if (on) {
+    if (walking) stopWalk('dnd');
+    setPetState('sleep');
+  } else if (petState === 'sleep') {
+    setPetState('idle');
+  }
 });
 tListen('lang-changed', async ev => {
   await loadState();
@@ -724,10 +936,28 @@ tListen('lang-changed', async ev => {
 });
 tListen('state-changed', async ev => {
   if (ev.payload && ev.payload.origin === 'pet') return;
+  // 用户在设置页操作时不再继续散步（设置变更本身就意味着交互）
+  if (walking && ev.payload && ev.payload.origin === 'settings') stopWalk('settings');
   await loadState();
   applySkin(S.settings.skin);
+  // 设置变化后重新校验散步条件：关闭散步 / 专注 / 免打扰 / 换到无 walk 皮肤的宠物立刻停下
+  if (walking) {
+    const cfg = walkCfg();
+    if (!cfg.enabled || S.settings.focusMode || S.settings.dnd || !walkSkinReady()) stopWalk('config');
+  }
+  // 专注模式由托盘或设置页切换时，与 work 状态联动
+  const focusOn = !!S.settings.focusMode;
+  if (focusOn !== knownFocusMode) {
+    knownFocusMode = focusOn;
+    if (focusOn) {
+      if (petState !== 'sleep' && petState !== 'drag') setPetState('work');
+    } else if (petState === 'work') {
+      setPetState('idle');
+    }
+  }
   const sc = S.settings.petScale || 1;
   if (Math.abs(sc - petSc) > 0.001) {
+    if (walking) stopWalk('scale');
     petSc = sc;
     if (menuOpen) {
       // 菜单态尺寸依赖宠物缩放，先收起菜单再按新缩放还原，避免窗口与布局错位
@@ -743,6 +973,7 @@ tListen('state-changed', async ev => {
   }
 });
 tListen('state-reset', async () => {
+  if (walking) stopWalk('reset');
   await loadState();
   applySkin(S.settings.skin);
   petSc = S.settings.petScale || 1;
@@ -760,7 +991,11 @@ tListen('state-reset', async () => {
   petSc = S.settings.petScale || 1;
   curW = 120 * petSc; curH = 112 * petSc;
   updateTransform();
+  knownFocusMode = !!S.settings.focusMode;
   if (S.settings.dnd) setPetState('sleep');
+  else if (knownFocusMode) setPetState('work');
+  // 散步调度器：低频检查是否满足进入条件（默认关闭，需用户在菜单/设置中显式开启）
+  setInterval(() => { walkMaybeStart(); }, 5000);
 })();
 </script>
 </body>

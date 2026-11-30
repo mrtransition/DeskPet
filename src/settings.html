@@ -239,6 +239,31 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="fnote" data-i18n="s180">开启后会在下次启动时为 WebView2 追加 --disable-gpu，可缓解部分显卡驱动导致的闪烁或黑屏；代价是滚动与动画更依赖 CPU。关闭开关并重启即可恢复。</div>
         </div>
         <div class="sec">
+          <h4><span data-i18n="walk.title">桌面散步</span> <span class="tag" data-i18n="walk.tag">默认关闭 · 自动抑制</span></h4>
+          <div class="inline-opts" style="margin-bottom:8px">
+            <label data-i18n="walk.enable"><input type="checkbox" id="walkEnabled"> 启用桌面散步（闲置后在当前屏幕内小幅走动）</label>
+          </div>
+          <div class="inline-opts" style="margin-bottom:8px">
+            <label data-i18n="walk.focus"><input type="checkbox" id="focusModeChk"> 专注模式 / 固定位置（暂停散步，宠物进入工作状态）</label>
+          </div>
+          <div class="fgrid">
+            <div class="frow"><label data-i18n="walk.freq">散步频率</label><select id="walkFreqSel">
+              <option value="0" data-i18n="walk.freq0">不散步</option>
+              <option value="1" data-i18n="walk.freq1">1 次 / 周期</option>
+              <option value="2" data-i18n="walk.freq2">2 次 / 周期</option>
+              <option value="3" data-i18n="walk.freq3">3 次 / 周期</option>
+            </select></div>
+            <div class="frow"><label data-i18n="walk.dist">散步距离</label><select id="walkDistSel">
+              <option value="short" data-i18n="walk.short">短（约 80px）</option>
+              <option value="medium" data-i18n="walk.medium">中（约 140px）</option>
+              <option value="long" data-i18n="walk.long">长（约 200px）</option>
+            </select></div>
+            <div class="frow"><label data-i18n="walk.idle">触发前需要静置（秒，30–600）</label><input id="walkIdleSec" type="number" min="30" max="600" step="10"></div>
+          </div>
+          <div class="fnote" data-i18n="walk.note">仅在宠物处于待机 / 睡眠、免打扰关闭、未开启专注模式、前台没有全屏应用时触发；任何点击、拖拽、对话都会立刻叫停。散步只做水平移动，不跨越显示器，也不会越过工作区。</div>
+          <div class="fnote" data-i18n="walk.skinNote">行走动画来自皮肤：内置矢量皮肤已内置慢走动画；自定义皮肤包需要提供 walk 状态，单图 / GIF 形象按设计不参与散步。</div>
+        </div>
+        <div class="sec">
           <h4 data-i18n="s75">气泡与输入</h4>
           <div class="fgrid">
             <div class="frow"><label data-i18n="s76">闲置自动关闭（秒，15–300）</label><input id="idleClose" type="number" min="15" max="300" step="5"></div>
@@ -1025,6 +1050,12 @@ function renderPetTab() {
   $id('taskbarChk').checked = !!S.settings.showInTaskbar;
   $id('lowFpsChk').checked = S.settings.lowFps !== false;
   $id('disableGpuChk').checked = S.settings.disableGpu === true;
+  const wk = S.settings.walk || (S.settings.walk = { enabled: false, idleSec: 120, maxPerCycle: 1, distance: 'medium' });
+  $id('walkEnabled').checked = wk.enabled === true;
+  $id('focusModeChk').checked = !!S.settings.focusMode;
+  $id('walkFreqSel').value = String(Math.round(clampNum(wk.maxPerCycle, 0, 3, 1)));
+  $id('walkDistSel').value = ['short', 'medium', 'long'].includes(wk.distance) ? wk.distance : 'medium';
+  $id('walkIdleSec').value = Math.round(clampNum(wk.idleSec, 30, 600, 120));
   $id('voiceChk').checked = !!S.settings.voice;
   $id('voiceRate').value = clampNum(S.settings.voiceRate, 0.5, 2, 1);
   $id('voiceRateVal').textContent = (parseFloat($id('voiceRate').value) || 1).toFixed(1);
@@ -1101,6 +1132,7 @@ function renderCustomSkin() {
 const SKIN_STATE_LABELS = [
   ['idle', 'd.stIdle'], ['drag', 'd.stDrag'], ['click', 'd.stClick'], ['talk', 'd.stTalk'],
   ['sleep', 'd.stSleep'], ['work', 'd.stWork'], ['happy', 'd.stHappy'], ['error', 'd.stError'],
+  ['walk', 'd.stWalk'],
 ];
 let pendingSkinState = null;
 
@@ -1158,7 +1190,8 @@ function renderSkinMaintenance() {
     const files = pack.files;
     const states = pack.states || {};
     const fileNames = Object.keys(files);
-    const missing = SKIN_STATE_LABELS.filter(([st]) => !states[st] || !files[states[st]]);
+    // walk 是可选状态：缺失只影响散步，不算皮肤包缺陷
+    const missing = SKIN_STATE_LABELS.filter(([st]) => st !== 'walk' && (!states[st] || !files[states[st]]));
     const refs = skinPackRefs(pack);
     const unreferenced = fileNames.filter(f => !refs.has(f));
     const total = fileNames.reduce((n, f) => n + skinDataBytes(files[f]), 0);
@@ -1178,8 +1211,9 @@ function renderSkinMaintenance() {
       const file = states[st];
       const src = (file && files[file]) || '';
       const idleFile = states.idle;
-      const status = !src ? 'missing' : (st !== 'idle' && file === idleFile ? 'warn' : 'ok');
-      const badge = status === 'missing' ? t('d.stMissing') : (status === 'warn' ? t('d.stWarn') : t('d.stMapped'));
+      const optional = st === 'walk' && !src;
+      const status = optional ? 'optional' : (!src ? 'missing' : (st !== 'idle' && file === idleFile ? 'warn' : 'ok'));
+      const badge = optional ? t('d.stOptional') : (status === 'missing' ? t('d.stMissing') : (status === 'warn' ? t('d.stWarn') : t('d.stMapped')));
       const card = el('div', 'skin-state-item ' + status);
       const head = el('div', 'skin-state-head');
       head.innerHTML = '<span class="skin-state-name">' + label + ' · ' + st + '</span><span class="skin-state-badge">' + badge + '</span>';
@@ -1217,7 +1251,7 @@ function renderSkinMaintenance() {
   if (cs && cs.data) {
     const bytes = skinDataBytes(cs.data);
     diag.innerHTML = '当前为单图形象：<b>' + esc(cs.name || '未命名') + '</b> · 约 ' + fmtBytes(bytes) +
-      '。单图会覆盖全部八态，暂不支持逐状态维护；可点击「以当前图片创建皮肤包」后逐状态替换。';
+      '。单图会覆盖全部八态，暂不支持逐状态维护；walk 行走帧需单独提供，单图不参与散步。可点击「以当前图片创建皮肤包」后逐状态替换。';
     const card = el('div', 'skin-state-item ok');
     card.innerHTML = '<div class="skin-state-head"><span class="skin-state-name">当前形象</span><span class="skin-state-badge">单图</span></div>' +
       '<div class="skin-state-preview"><img alt="当前形象" src="' + cs.data + '"></div>';
@@ -1460,6 +1494,8 @@ $id('skinRepairBtn').addEventListener('click', () => {
   const changed = [];
   SKIN_STATE_LABELS.forEach(([st]) => {
     const cur = oldStates[st];
+    // walk 是可选素材：缺失时保持缺失，不能用 idle 顶替，否则会出现「待机图在滑动」的假走路
+    if (st === 'walk' && !(typeof cur === 'string' && files[cur])) return;
     const pick = (typeof cur === 'string' && files[cur]) ? cur : fallback;
     if (pick !== cur) changed.push(st);
     next[st] = pick;
@@ -1469,7 +1505,7 @@ $id('skinRepairBtn').addEventListener('click', () => {
   saveState(); renderPetTab();
   toast(changed.length
     ? '已修复 ' + changed.length + ' 个状态：' + changed.join(', ')
-    : '八态映射已完整' + (extra.length ? '（已忽略 ' + extra.length + ' 个未知状态）' : ''), 'ok');
+    : '八态映射已完整（walk 为可选）' + (extra.length ? '（已忽略 ' + extra.length + ' 个未知状态）' : ''), 'ok');
 });
 $id('skinPruneBtn').addEventListener('click', () => {
   const pack = S.settings.skinPack;
@@ -1728,7 +1764,8 @@ $id('skinPackFile').addEventListener('change', e => {
       if (src) $id('skinPackPreviewImg').src = src;
       $id('skinPackPreviewMeta').innerHTML =
         '名称：' + esc(name) + ' · 版本：' + esc(pack.version || '1.0') + '<br>' +
-        '状态：' + states.length + '/8（' + esc(states.join(', ')) + '） · 音效：' + sounds.length + ' 个 · 资源：' + kb + ' KB' +
+        '状态：' + states.length + '/9（walk 可选） · ' + esc(states.join(', ')) + '<br>' +
+        '音效：' + sounds.length + ' 个 · 资源：' + kb + ' KB' +
         (dup ? '<br><b style="color:var(--err)">检测到同名皮肤包「' + esc(name) + '」，确认导入将覆盖旧条目。</b>' : '');
       $id('skinPackPreview').hidden = false;
     } catch (err) { toast('导入失败：' + err, 'err'); }
@@ -2299,6 +2336,20 @@ $id('lowFpsChk').addEventListener('change', e => {
   saveState();
   toast(e.target.checked ? '已开启低帧率模式' : '已关闭低帧率模式', 'ok');
 });
+/* 桌面散步：默认关闭；频率 / 距离 / 静置阈值即时保存。
+   真正的进入条件由宠物窗口结合免打扰、专注模式与全屏检测判断。 */
+function saveWalkSettings() {
+  const wk = S.settings.walk || (S.settings.walk = {});
+  wk.enabled = $id('walkEnabled').checked;
+  wk.maxPerCycle = Math.round(clampNum($id('walkFreqSel').value, 0, 3, 1));
+  wk.distance = ['short', 'medium', 'long'].includes($id('walkDistSel').value) ? $id('walkDistSel').value : 'medium';
+  wk.idleSec = Math.round(clampNum($id('walkIdleSec').value, 30, 600, 120));
+  $id('walkIdleSec').value = wk.idleSec;
+  S.settings.focusMode = $id('focusModeChk').checked;
+  saveState();
+}
+['walkEnabled', 'focusModeChk', 'walkFreqSel', 'walkDistSel', 'walkIdleSec']
+  .forEach(k => $id(k).addEventListener('change', saveWalkSettings));
 // FR-VOI-001：TTS 设置
 $id('voiceChk').addEventListener('change', e => {
   S.settings.voice = e.target.checked;
@@ -2798,7 +2849,7 @@ $id('impConfigFile').addEventListener('change', e => {
       const st = j.settings || {};
       ['petScale', 'skin', 'clickThrough', 'lowFps', 'disableGpu', 'bubbleW', 'bubbleIdleClose', 'enterSend',
         'newSessionPerClick', 'showInTaskbar', 'alwaysOnTop', 'chatter', 'dnd', 'reminderSound',
-        'reminderCatchUp', 'reminderCatchUpMin',
+        'focusMode', 'reminderCatchUp', 'reminderCatchUpMin',
         'summaryThreshold', 'voice', 'voiceURI', 'voiceRate'].forEach(k => {
         if (st[k] !== undefined) S.settings[k] = st[k];
       });
@@ -2808,6 +2859,15 @@ $id('impConfigFile').addEventListener('change', e => {
       S.settings.voiceRate = clampNum(S.settings.voiceRate, 0.5, 2, 1);
       S.settings.reminderCatchUp = S.settings.reminderCatchUp !== false;
       S.settings.reminderCatchUpMin = Math.round(clampNum(S.settings.reminderCatchUpMin, 1, 10080, 1440));
+      if (st.walk && typeof st.walk === 'object') {
+        S.settings.walk = {
+          enabled: st.walk.enabled === true,
+          idleSec: Math.round(clampNum(st.walk.idleSec, 30, 600, 120)),
+          maxPerCycle: Math.round(clampNum(st.walk.maxPerCycle, 0, 3, 1)),
+          distance: ['short', 'medium', 'long'].includes(st.walk.distance) ? st.walk.distance : 'medium',
+        };
+      }
+      S.settings.focusMode = S.settings.focusMode === true;
       if (!SKINS[S.settings.skin]) S.settings.skin = 'blue';
       if (st.customSkin !== undefined) {
         const cs = st.customSkin;

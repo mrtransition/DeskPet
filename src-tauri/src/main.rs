@@ -105,6 +105,8 @@ const DEFAULT_STATE: &str = r##"{
     "context": {"enabled": false, "time": true, "idle": true},
     "health": {"enabled": false, "sitMin": 60, "waterMin": 45},
     "dnd": false, "dndStart": "", "dndEnd": "",
+    "focusMode": false,
+    "walk": {"enabled": false, "idleSec": 120, "maxPerCycle": 1, "distance": "medium"},
     "reminderCatchUp": true, "reminderCatchUpMin": 1440,
     "clipboardWatch": false,
     "lang": "zh", "voice": false, "voiceURI": "", "voiceRate": 1,
@@ -1237,13 +1239,15 @@ fn ensure_pet_on_screen(app: &AppHandle) {
 }
 
 fn rebuild_tray(app: &AppHandle) {
-    let (dnd, ct, pet_visible) = {
+    let (dnd, ct, pet_visible, walk_on, focus_on) = {
         let ctx = app.state::<AppCtx>();
         let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
         let dnd = st["settings"]["dnd"].as_bool().unwrap_or(false);
         let ct = st["settings"]["clickThrough"].as_bool().unwrap_or(false);
         let pv = *ctx.pet_visible.lock().unwrap_or_else(|e| e.into_inner());
-        (dnd, ct, pv)
+        let walk_on = st["settings"]["walk"]["enabled"].as_bool().unwrap_or(false);
+        let focus_on = st["settings"]["focusMode"].as_bool().unwrap_or(false);
+        (dnd, ct, pv, walk_on, focus_on)
     };
     let autostart = use_autostart(app, |m| m.is_enabled().unwrap_or(false));
     let menu = Menu::with_items(
@@ -1274,6 +1278,22 @@ fn rebuild_tray(app: &AppHandle) {
                 app,
                 "ct",
                 if ct { "✓ 点击穿透" } else { "点击穿透" },
+                true,
+                None::<&str>,
+            )
+            .unwrap(),
+            &MenuItem::with_id(
+                app,
+                "walk",
+                if walk_on { "✓ 桌面散步" } else { "桌面散步" },
+                true,
+                None::<&str>,
+            )
+            .unwrap(),
+            &MenuItem::with_id(
+                app,
+                "focus",
+                if focus_on { "✓ 专注模式（暂停散步）" } else { "专注模式（暂停散步）" },
                 true,
                 None::<&str>,
             )
@@ -3834,6 +3854,7 @@ fn merge_state_snapshot(st: &mut Value, state: Value, origin: &str) {
             "reminderCatchUp", "reminderCatchUpMin",
             "health", "clipboardWatch", "context", "toolSettings", "updateUrl", "updateAuto", "lang",
             "dndStart", "dndEnd", "skinPack", "skins", "activeSkin",
+            "focusMode", "walk",
         ]
         .iter()
         .filter(|k| !st["settings"][*k].is_null())
@@ -4308,6 +4329,9 @@ const SKIN_MAX_FILE: u64 = 64 * 1024 * 1024;
 const SKIN_MAX_TOTAL: u64 = 256 * 1024 * 1024;
 const SKIN_MAX_ENTRIES: usize = 200;
 const SKIN_STATES: [&str; 8] = ["idle", "drag", "click", "talk", "sleep", "work", "happy", "error"];
+// 「桌面散步」是可选的第九态：皮肤包显式提供 walk 才映射，缺失时不回退到 idle，
+// 这样没有行走帧的皮肤不会出现「滑动待机图」的假动画（见设计方案 5.1）。
+const SKIN_WALK_STATE: &str = "walk";
 
 fn mime_of(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
@@ -4400,6 +4424,15 @@ fn read_skin_zip(raw: &[u8]) -> Result<Value, String> {
         if !pick.is_empty() {
             states.insert(st.to_string(), pick);
         }
+    }
+    // walk 只在 manifest 明确声明且文件存在时加入；不参与 idle 回退
+    let walk_pick = src_states
+        .get(SKIN_WALK_STATE)
+        .and_then(|v| v.as_str())
+        .map(|s| s.rsplit('/').next().unwrap_or(s).to_string())
+        .filter(|k| files.contains_key(k));
+    if let Some(k) = walk_pick {
+        states.insert(SKIN_WALK_STATE.to_string(), k);
     }
     if states.is_empty() {
         return Err("皮肤包里没有任何图片资源".into());
@@ -5608,10 +5641,10 @@ fn skin_zip_bytes(pack: &Value) -> Result<Vec<u8>, String> {
     let sounds = pack["sounds"].as_object();
     let states = pack["states"].as_object();
 
-    // 只导出标准八态中真实存在的映射，避免把损坏的引用写进新包
+    // 只导出标准八态（外加可选的 walk）中真实存在的映射，避免把损坏的引用写进新包
     let mut state_map = serde_json::Map::new();
     if let Some(states) = states {
-        for st in SKIN_STATES {
+        for st in SKIN_STATES.iter().copied().chain(std::iter::once(SKIN_WALK_STATE)) {
             let Some(name) = states.get(st).and_then(|v| v.as_str()) else {
                 continue;
             };
@@ -5811,6 +5844,151 @@ fn pet_save_pos(app: AppHandle, ctx: tauri::State<AppCtx>) -> Result<(), String>
         st["settings"]["petPos"] = json!({"x": x, "y": y});
     }
     persist_state(&ctx);
+    Ok(())
+}
+
+// ================= 桌面散步（低优先级行为） =================
+// 移动策略遵循设计方案：窗口只做低频、小幅位置跟随，行走动画由前端承担。
+// 这里负责三件事：给出当前显示器工作区与可移动范围、按步长移动并夹紧、
+// 每一步重新检查免打扰 / 专注模式 / 全屏应用，保证随时可以自动叫停。
+
+#[derive(Clone, Copy)]
+struct WalkFlags {
+    enabled: bool,
+    focus: bool,
+    dnd: bool,
+}
+
+fn walk_flags(st: &Value) -> WalkFlags {
+    WalkFlags {
+        enabled: st["settings"]["walk"]["enabled"].as_bool().unwrap_or(false),
+        focus: st["settings"]["focusMode"].as_bool().unwrap_or(false),
+        dnd: dnd_active(st),
+    }
+}
+
+fn walk_suppressed(st: &Value) -> Option<&'static str> {
+    let f = walk_flags(st);
+    if !f.enabled {
+        return Some("disabled");
+    }
+    if f.dnd {
+        return Some("dnd");
+    }
+    if f.focus {
+        return Some("focus");
+    }
+    if platform::foreground_is_fullscreen() {
+        return Some("fullscreen");
+    }
+    None
+}
+
+#[tauri::command]
+fn pet_walk_info(app: AppHandle, ctx: tauri::State<AppCtx>) -> Result<Value, String> {
+    let pet = app.get_webview_window("pet").ok_or("pet 窗口不存在")?;
+    let pos = pet.outer_position().map_err(|e| e.to_string())?;
+    let size = pet.outer_size().map_err(|e| e.to_string())?;
+    let dpi = sf(&pet);
+    let w = size.width as i32;
+    let h = size.height as i32;
+    let work = work_area_at(pos.x + w / 2, pos.y + h / 2);
+    let flags = {
+        let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        walk_flags(&st)
+    };
+    let fullscreen = platform::foreground_is_fullscreen();
+    let bubble = bubble_visible(&app);
+    Ok(json!({
+        "x": pos.x,
+        "y": pos.y,
+        "width": w,
+        "height": h,
+        "dpi": dpi,
+        "minX": work.left,
+        "maxX": (work.right - w).max(work.left),
+        "minY": work.top,
+        "maxY": (work.bottom - h).max(work.top),
+        "enabled": flags.enabled,
+        "focus": flags.focus,
+        "dnd": flags.dnd,
+        "fullscreen": fullscreen,
+        "bubble": bubble,
+        "suppressed": !flags.enabled || flags.focus || flags.dnd || fullscreen || bubble,
+    }))
+}
+
+// dx / dy 使用 CSS px（逻辑像素）。返回实际落点与是否被工作区边界夹住。
+// 每步都重新检查抑制条件：全屏应用 / 免打扰一旦出现，立即返回 stop。
+#[tauri::command]
+fn pet_walk_move(
+    app: AppHandle,
+    ctx: tauri::State<AppCtx>,
+    dx: f64,
+    dy: f64,
+) -> Result<Value, String> {
+    let pet = app.get_webview_window("pet").ok_or("pet 窗口不存在")?;
+    let pos = pet.outer_position().map_err(|e| e.to_string())?;
+    let size = pet.outer_size().map_err(|e| e.to_string())?;
+    let dpi = sf(&pet);
+    {
+        let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(reason) = walk_suppressed(&st) {
+            return Ok(json!({"stop": true, "reason": reason, "x": pos.x, "y": pos.y}));
+        }
+    }
+    // 对话气泡打开时不再散步：气泡需要相对宠物稳定定位，继续移动会让它左右漂移
+    if bubble_visible(&app) {
+        return Ok(json!({"stop": true, "reason": "bubble", "x": pos.x, "y": pos.y}));
+    }
+    let step_x = (dx * dpi).round() as i32;
+    let step_y = (dy * dpi).round() as i32;
+    if step_x == 0 && step_y == 0 {
+        return Ok(json!({"stop": false, "clamped": false, "x": pos.x, "y": pos.y}));
+    }
+    let nx = pos.x + step_x;
+    let ny = pos.y + step_y;
+    let (x, y) = place_pet(&pet, nx, ny, size.width as i32, size.height as i32);
+    Ok(json!({
+        "stop": false,
+        "clamped": x != nx || y != ny,
+        "x": x,
+        "y": y,
+    }))
+}
+
+#[tauri::command]
+fn set_walk_enabled(
+    app: AppHandle,
+    ctx: tauri::State<AppCtx>,
+    on: bool,
+) -> Result<(), String> {
+    {
+        let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        if !st["settings"]["walk"].is_object() {
+            st["settings"]["walk"] = json!({"enabled": false, "idleSec": 120, "maxPerCycle": 1, "distance": "medium"});
+        }
+        st["settings"]["walk"]["enabled"] = json!(on);
+    }
+    persist_state(&ctx);
+    rebuild_tray(&app);
+    let _ = app.emit("state-changed", json!({"origin": "backend", "walk": on}));
+    Ok(())
+}
+
+#[tauri::command]
+fn set_focus_mode(
+    app: AppHandle,
+    ctx: tauri::State<AppCtx>,
+    on: bool,
+) -> Result<(), String> {
+    {
+        let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        st["settings"]["focusMode"] = json!(on);
+    }
+    persist_state(&ctx);
+    rebuild_tray(&app);
+    let _ = app.emit("state-changed", json!({"origin": "backend", "focusMode": on}));
     Ok(())
 }
 
@@ -7046,6 +7224,22 @@ fn main() {
                             };
                             let _ = set_click_through(app.clone(), app.state::<AppCtx>(), !on);
                         }
+                        "walk" => {
+                            let on = {
+                                let ctx = app.state::<AppCtx>();
+                                let g = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+                                g["settings"]["walk"]["enabled"].as_bool().unwrap_or(false)
+                            };
+                            let _ = set_walk_enabled(app.clone(), app.state::<AppCtx>(), !on);
+                        }
+                        "focus" => {
+                            let on = {
+                                let ctx = app.state::<AppCtx>();
+                                let g = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+                                g["settings"]["focusMode"].as_bool().unwrap_or(false)
+                            };
+                            let _ = set_focus_mode(app.clone(), app.state::<AppCtx>(), !on);
+                        }
                         "autostart" => {
                             let enabled = use_autostart(&app, |m| m.is_enabled().unwrap_or(false));
                             let _ = use_autostart(&app, move |m| {
@@ -7156,6 +7350,7 @@ fn main() {
             chat_start, chat_stop, chat_summarize, tool_auth_reply, clipboard_read, skin_pack_import,
             skin_pack_export, skin_image_export, codex_pet_import, codex_pet_export,
             pet_clicked, pet_save_pos, pet_set_size, pet_menu_layout, pet_resize_keep,
+            pet_walk_info, pet_walk_move, set_walk_enabled, set_focus_mode,
             mouse_left_down, pet_click_outside,
             pet_outside_watch_start, pet_outside_watch_stop, set_pet_scale,
             set_click_through, set_pet_visible, reset_pet_pos,
@@ -7889,6 +8084,48 @@ mod tests {
             assert_eq!(st["reminders"][0]["id"], "r1");
         }
 
+        // 桌面散步：默认关闭；宠物窗口的全量保存不得覆盖主进程里的散步 / 专注配置
+        #[test]
+        fn walk_defaults_off_and_keeps_backend_config() {
+            let d = default_state();
+            assert_eq!(d["settings"]["walk"]["enabled"], false);
+            assert_eq!(d["settings"]["walk"]["idleSec"], 120);
+            assert_eq!(d["settings"]["walk"]["maxPerCycle"], 1);
+            assert_eq!(d["settings"]["walk"]["distance"], "medium");
+            assert_eq!(d["settings"]["focusMode"], false);
+
+            let mut st = json!({
+                "reminders": [],
+                "settings": {
+                    "walk": {"enabled": true, "idleSec": 60, "maxPerCycle": 2, "distance": "long"},
+                    "focusMode": true
+                }
+            });
+            let incoming = json!({
+                "reminders": [],
+                "settings": {
+                    "walk": {"enabled": false, "idleSec": 120, "maxPerCycle": 1, "distance": "medium"},
+                    "focusMode": false
+                }
+            });
+            merge_state_snapshot(&mut st, incoming, "pet");
+            assert_eq!(st["settings"]["walk"]["enabled"], true);
+            assert_eq!(st["settings"]["walk"]["distance"], "long");
+            assert_eq!(st["settings"]["focusMode"], true);
+
+            // 设置窗口是权威来源
+            let settings_snapshot = json!({
+                "reminders": [],
+                "settings": {
+                    "walk": {"enabled": false, "idleSec": 120, "maxPerCycle": 1, "distance": "medium"},
+                    "focusMode": false
+                }
+            });
+            merge_state_snapshot(&mut st, settings_snapshot, "settings");
+            assert_eq!(st["settings"]["walk"]["enabled"], false);
+            assert_eq!(st["settings"]["focusMode"], false);
+        }
+
         #[test]
         fn upgrade_fills_missing_defaults_without_overwriting_user_data() {
             let mut loaded = json!({
@@ -8232,6 +8469,34 @@ mod codex_contract_tests {
             assert!(pack["files"]["idle.png"].as_str().unwrap().starts_with("data:image/png;base64,"));
             assert!(pack["sounds"]["ding.ogg"].as_str().unwrap().starts_with("data:audio/ogg;base64,"));
             assert!(read_skin_zip(b"not a zip").is_err());
+        }
+
+        // 桌面散步 P1：walk 是可选第九态，提供时全程保留，缺失时不能被 idle 顶替
+        #[test]
+        fn skin_pack_walk_state_roundtrips_without_idle_fallback() {
+            let png: &[u8] = b"PNGDATA";
+            let zip = build_zip(&[
+                ("skin.json", r#"{"name":"会走路的猫","version":"1.0","states":{"idle":"idle.png","walk":"walk.gif"}}"#.as_bytes()),
+                ("idle.png", png),
+                ("walk.gif", png),
+            ]);
+            let pack = read_skin_zip(&zip).unwrap();
+            assert_eq!(pack["states"]["walk"], "walk.gif");
+            let again = read_skin_zip(&skin_zip_bytes(&pack).unwrap()).unwrap();
+            assert_eq!(again["states"]["walk"], "walk.gif");
+
+            let no_walk = build_zip(&[
+                ("skin.json", r#"{"name":"不会走路的猫","states":{"idle":"idle.png"}}"#.as_bytes()),
+                ("idle.png", png),
+            ]);
+            let plain = read_skin_zip(&no_walk).unwrap();
+            assert!(plain["states"]["walk"].is_null());
+            // 损坏的 walk 引用同样不能回退成 idle 的「假走路」
+            let broken = build_zip(&[
+                ("skin.json", r#"{"name":"坏引用","states":{"idle":"idle.png","walk":"missing.gif"}}"#.as_bytes()),
+                ("idle.png", png),
+            ]);
+            assert!(read_skin_zip(&broken).unwrap()["states"]["walk"].is_null());
         }
 
         #[test]
