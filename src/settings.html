@@ -12,7 +12,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
 .batch-ops { display: inline-flex; gap: 8px; align-items: center; }
 .row-item .ri-check { flex: none; margin: 0; }
 [data-tauri-drag-region] { -webkit-app-region: drag; }
-/* 智能去除背景：双栏预览 + 参数联动（方案文档路径 A） */
+/* 智能去除背景：双栏预览 + 细项联动（方案文档路径 A） */
 .bg-panel { margin-top: 10px; }
 .bg-previews { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 .bg-preview { border: 1px solid var(--line); border-radius: var(--r); background: #FDFEFE; overflow: hidden; }
@@ -31,9 +31,13 @@ body { background: var(--bg); display: flex; flex-direction: column; }
 }
 .bg-params { margin-top: 10px; }
 .bg-status { margin-top: 7px; font-size: 10px; color: var(--t3); line-height: 1.5; min-height: 15px; }
-/* 当前生效供应商：直接说明回复来自真实模型还是内置演示内容 */
+/* 当前生效供应商：直接说明回复来自真实陪聊方式还是内置演示内容 */
 .pv-active { font-size: var(--fs-xs); line-height: 1.6; color: var(--t2); background: #F4FAF7; border: 1px solid var(--line); border-radius: var(--r); padding: 7px 10px; }
 .pv-active.mock { color: #8A6A12; background: #FFF8E6; border-color: #F0DCA8; }
+[hidden] { display: none !important; }
+.nav-more-wrap { position: relative; margin-left: auto; }
+.nav-more-menu { position: absolute; right: 0; top: 100%; z-index: 20; min-width: 120px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; box-shadow: 0 8px 24px rgba(31,39,51,.14); }
+.nav-more-menu button { width: 100%; text-align: left; }
 </style>
 </head>
 <body>
@@ -44,20 +48,25 @@ body { background: var(--bg); display: flex; flex-direction: column; }
   </div>
   <div class="win-body">
     <nav class="win-nav" id="setNav">
-      <button data-tab="model" class="on" data-i18n="nav.model">模型</button>
-      <button data-tab="persona" data-i18n="nav.persona">人格</button>
-      <button data-tab="pet" data-i18n="nav.pet">宠物与交互</button>
-      <button data-tab="memory" data-i18n="nav.memory">记忆</button>
-      <button data-tab="data" data-i18n="nav.data">会话与数据</button>
-      <button data-tab="privacy" data-i18n="nav.privacy">隐私</button>
-      <button data-tab="about" data-i18n="nav.about">关于</button>
+      <button data-tab="pet" class="on" data-i18n="nav.pet">宠物与交互</button>
+      <button data-tab="persona" data-i18n="nav.persona">说话方式</button>
+      <button data-tab="memory" id="navMemory" data-i18n="nav.memory" hidden>它记得的事</button>
+      <button data-tab="data" data-i18n="nav.data">记录与备份</button>
+      <div class="nav-more-wrap">
+        <button id="navMoreBtn" type="button" data-i18n="nav.more">更多</button>
+        <div class="nav-more-menu" id="navMoreMenu" hidden>
+          <button data-tab="model" data-i18n="nav.model">陪聊方式</button>
+          <button data-tab="privacy" data-i18n="nav.privacy">隐私</button>
+          <button data-tab="about" data-i18n="nav.about">关于</button>
+        </div>
+      </div>
     </nav>
     <div class="win-content" id="setBody">
 
-      <!-- 模型 -->
-      <div class="pane on" id="tab-model">
+      <!-- 陪聊方式 -->
+      <div class="pane" id="tab-model">
         <div class="pane-head">
-          <div><h3 data-i18n="s9">模型配置</h3><div class="p-desc" data-i18n="s10">多供应商接入 · 自定义 BaseURL · 密钥存入 Windows 凭据管理器 · 连通性测试（FR-MDL）</div></div>
+          <div><h3 data-i18n="s9">想怎么聊</h3><div class="p-desc" data-i18n="s10">想换一种聊法时再来看看，平时不用管</div></div>
           <button id="pvNew" data-i18n="s11">＋ 新增供应商</button>
         </div>
         <div class="pv-grid">
@@ -66,23 +75,23 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="fgrid">
               <div class="frow" style="grid-column:span 2"><label data-i18n="s12">供应商模板</label><select id="pvTemplate"></select></div>
               <div class="frow"><label data-i18n="s13">名称</label><input id="pvName" placeholder="如：我的 DeepSeek"></div>
-              <div class="frow"><label data-i18n="s14">接口类型</label><input id="pvType" disabled></div>
-              <div class="frow" style="grid-column:span 2"><label>BaseURL</label><input id="pvBase" placeholder="https://api.deepseek.com/v1"></div>
+              <div class="frow"><label data-i18n="s14">连接方式</label><input id="pvType" disabled></div>
+              <div class="frow" style="grid-column:span 2"><label data-i18n="g.baseUrl">服务地址</label><input id="pvBase" placeholder="https://api.deepseek.com/v1"></div>
               <div class="frow" style="grid-column:span 2">
-                <label data-i18n="s15">API Key（写入系统凭据管理器，不进入数据文件与渲染层）</label>
+                <label data-i18n="s15">口令（写入系统系统小盒子，不进入数据文件与界面）</label>
                 <input id="pvKey" type="password" placeholder="sk-…" autocomplete="off">
               </div>
-              <div class="frow" style="grid-column:span 2"><label data-i18n="s16">模型名（测试连接后可下拉选择）</label><input id="pvModel" list="dlModels" placeholder="deepseek-chat"></div>
+              <div class="frow" style="grid-column:span 2"><label data-i18n="s16">陪聊方式名（测试连接后可下拉选择）</label><input id="pvModel" list="dlModels" placeholder="deepseek-chat"></div>
               <datalist id="dlModels"></datalist>
             </div>
             <div class="fgrid" style="margin-top:10px">
               <div class="frow"><label>Temperature（0–2）</label><input id="pvTemp" type="number" min="0" max="2" step="0.1"></div>
               <div class="frow"><label>Top P（0–1）</label><input id="pvTopP" type="number" min="0" max="1" step="0.05"></div>
-              <div class="frow"><label>Max Tokens（64–8192）</label><input id="pvMaxTok" type="number" min="64" max="8192" step="64"></div>
-              <div class="frow"><label data-i18n="s17">上下文轮数（0=不限）</label><input id="pvRounds" type="number" min="0" max="50" step="1"></div>
-              <div class="frow"><label data-i18n="s18">上下文 Token 上限（512–128000）</label><input id="pvCtxTok" type="number" min="512" max="128000" step="512"></div>
+              <div class="frow"><label>一次最多说多少字（64–8192）</label><input id="pvMaxTok" type="number" min="64" max="8192" step="64"></div>
+              <div class="frow"><label data-i18n="s17">前文轮数（0=不限）</label><input id="pvRounds" type="number" min="0" max="50" step="1"></div>
+              <div class="frow"><label data-i18n="s18">前文 字数 上限（512–128000）</label><input id="pvCtxTok" type="number" min="512" max="128000" step="512"></div>
               <div class="frow"><label data-i18n="s19">超时（秒）</label><input id="pvTimeout" type="number" min="5" max="120" step="5"></div>
-              <div class="frow"><label data-i18n="s20">失败自动重试（主进程，0–5）</label><input id="pvRetry" type="number" min="0" max="5" step="1"></div>
+              <div class="frow"><label data-i18n="s20">失败自动重试（后台，0–5）</label><input id="pvRetry" type="number" min="0" max="5" step="1"></div>
               <div class="frow"><label data-i18n="s21">流式输出</label><select id="pvStream"><option value="1" data-i18n="s22">开启（推荐）</option><option value="0" data-i18n="s23">关闭</option></select></div>
             </div>
             <div class="pv-active" id="pvActive" style="margin-top:10px"></div>
@@ -93,16 +102,16 @@ body { background: var(--bg); display: flex; flex-direction: column; }
               <label class="inline-opts" style="margin-left:auto"><input type="checkbox" id="pvDefault"><span style="font-size:var(--fs-xs)" data-i18n="s27">设为默认</span></label>
             </div>
             <div class="test-line" id="pvTestResult"></div>
-            <div class="fnote" data-i18n="s28">提示：请求由主进程发出（无浏览器 CORS 限制）；Ollama 等本地服务无需设置 OLLAMA_ORIGINS。密钥仅保存在 Windows 凭据管理器，导出与日志均不含密钥。</div>
+            <div class="fnote" data-i18n="s28">我会自己把话送出去，你不用操心浏览器的小规矩；本地的小服务也不用额外设置。口令放在系统小盒子里，备份和记录里都不会有。</div>
           </div>
         </div>
       </div>
 
-      <!-- 人格 -->
+      <!-- 性格 -->
       <div class="pane" id="tab-persona">
         <div class="pane-head">
-          <div><h3 data-i18n="s29">人格管理</h3><div class="p-desc" data-i18n="s30">System Prompt 卡片 · 开场白 · 快捷动作 · 绑定模型与皮肤（FR-PSN）</div></div>
-          <button id="peNew" data-i18n="s31">＋ 新建人格</button>
+          <div><h3 data-i18n="s29">性格管理</h3><div class="p-desc" data-i18n="s30">性格设定 卡片 · 开场白 · 快捷动作 · 绑定陪聊方式与皮肤</div></div>
+          <button id="peNew" data-i18n="s31">＋ 新建性格</button>
         </div>
         <div class="pv-grid">
           <div class="pv-list" id="psList"></div>
@@ -115,8 +124,8 @@ body { background: var(--bg); display: flex; flex-direction: column; }
               <div class="frow"><label data-i18n="s34a">切换时动画</label><select id="peAnimation"></select></div>
               <div class="frow"><label data-i18n="s34b">记忆偏好标签</label><input id="peMemTags" placeholder="如：工作,项目（逗号分隔）"></div>
             </div>
-            <div class="fnote" data-i18n="s34c">记忆标签会让人格优先注入同类记忆；写入「记住：…」时会按关键词自动打标签，也可在「记忆」页查看。</div>
-            <div class="frow" style="margin-top:9px"><label>System Prompt</label><textarea id="peSys" rows="4" style="font-size:var(--fs-xs);resize:vertical"></textarea></div>
+            <div class="fnote" data-i18n="s34c">记忆标签会让性格优先带在身边同类记忆；写入「记住：…」时会按关键词自动打标签，也可在「记忆」页查看。</div>
+            <div class="frow" style="margin-top:9px"><label>它是什么样的性格</label><textarea id="peSys" rows="4" style="font-size:var(--fs-xs);resize:vertical"></textarea></div>
             <div class="frow" style="margin-top:9px"><label data-i18n="s35">开场白（新会话第一条消息）</label><textarea id="peGreet" rows="2" style="font-size:var(--fs-xs);resize:vertical"></textarea></div>
             <div style="margin-top:10px"><label style="font-size:var(--fs-xs);color:var(--t2)" data-i18n="s36">快捷动作（气泡内按钮，3–5 个）</label>
               <div id="qaRows" style="margin-top:6px"></div>
@@ -125,8 +134,8 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="btn-row">
               <button id="peSave" class="primary" data-i18n="s25">保存</button>
               <button id="peDelete" class="danger" data-i18n="s26">删除</button>
-              <button id="peExport" data-i18n="s38">导出 JSON</button>
-              <button id="peImportBtn" data-i18n="s39">导入 JSON</button>
+              <button id="peExport" data-i18n="s38">把小本本带走</button>
+              <button id="peImportBtn" data-i18n="s39">把小本本找回来</button>
               <input type="file" id="peImportFile" accept=".json,application/json" style="display:none">
             </div>
           </div>
@@ -134,11 +143,12 @@ body { background: var(--bg); display: flex; flex-direction: column; }
       </div>
 
       <!-- 宠物与交互 -->
-      <div class="pane" id="tab-pet">
-        <h3 data-i18n="s4">宠物与交互</h3><div class="p-desc" data-i18n="s40">皮肤 · 缩放 · 气泡行为 · 提醒与免打扰（FR-PET / FR-REM）</div>
+      <div class="pane on" id="tab-pet">
+        <h3 data-i18n="s4">宠物与交互</h3><div class="p-desc" data-i18n="s40">皮肤 · 缩放 · 气泡行为 · 提醒与免打扰</div>
         <div class="sec">
-          <h4><span data-i18n="s41">皮肤</span> <span class="tag" data-i18n="d.skinBuiltin">FR-SKN-001 内置 3 套</span></h4>
+          <h4><span data-i18n="s41">皮肤</span> <span class="tag" data-i18n="d.skinBuiltin">内置 3 套</span></h4>
           <div class="skin-cards" id="skinSel"></div>
+          <details class="adv"><summary>换一个形象（可选）</summary>
           <div class="inline-opts" style="margin-top:9px">
             <!-- 单张图片与 Codex 宠物导入入口已屏蔽：仅保留八态单图与皮肤包两种导入方式 -->
             <button id="skinSheetPick" data-i18n="s44">导入八态单图（4×2 自动切割）</button>
@@ -159,7 +169,9 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="fnote" id="skinFileInfo" data-i18n="s48">导入后优先替代内置矢量形象，仍保留拖拽 / 点击 / 提醒等窗口交互。自定义形象请使用「导入八态单图」（4×2 自动切割）或「导入皮肤包」（.deskpet-skin.zip）；单张图片与 Codex 宠物导入入口已关闭。</div>
           <div class="fnote" data-i18n-html="h49">八态单图规则：单张图按 <b>4 列 × 2 行</b>排列，按行读取 8 个状态，顺序固定为 <code>idle / happy / sleep / work / click / drag / error / talk</code>。导入时逐格切割、裁掉格内留白，并统一画布和底边对齐，切换状态时角色不会跳动；背景需为透明或浅色棋盘格。</div>
           <div class="fnote" data-i18n-html="h53">皮肤包规范见 <code>docs/皮肤与图集规范.md</code>：<code>skin.json</code>（name 必填，states 映射八态）+ 八态图片（png / gif / webp）+ 可选音效（ogg / mp3 / wav），整包 ≤128 MB、单文件 ≤64 MB、解压 ≤256 MB、≤200 个条目；缺失状态回退 <code>idle</code>。Codex 宠物导入入口已关闭。</div>
+          </details>
         </div>
+        <details class="adv"><summary>更多形象工具（可选）</summary>
         <div class="sec">
           <h4><span data-i18n="bg.title">智能去除背景</span> <span class="tag" data-i18n="bg.tag">可选 · 纯色 / 简单背景</span></h4>
           <div class="fnote" data-i18n="bg.note">可选步骤：选择 JPG / PNG / WebP 图片，自动去掉纯色或简单背景，生成透明 PNG 后再进入「八态单图」切割与对齐流程。仅适合白墙、绿幕、蓝幕等简单背景，无法处理发丝、毛发与半透明物体。</div>
@@ -188,7 +200,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="btn-row">
               <button id="bgApply" class="primary" data-i18n="bg.apply" disabled>应用结果并导入八态单图（4×2）</button>
               <button id="bgDownload" data-i18n="bg.download" disabled>下载透明 PNG</button>
-              <button id="bgReset" data-i18n="bg.reset">恢复默认参数</button>
+              <button id="bgReset" data-i18n="bg.reset">恢复默认细项</button>
             </div>
           </div>
         </div>
@@ -226,19 +238,20 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <label data-i18n="s70"><input type="checkbox" id="ctThrough"> 点击穿透（开启后鼠标事件落到下层窗口，托盘菜单可恢复）</label>
           </div>
           <div class="inline-opts" style="margin-top:9px">
-            <label data-i18n="s71"><input type="checkbox" id="topMost"> 宠物窗口置顶（FR-PET-002）</label>
-            <label data-i18n="s72"><input type="checkbox" id="taskbarChk"> 在任务栏显示宠物（FR-PET-003）</label>
+            <label data-i18n="s71"><input type="checkbox" id="topMost"> 宠物窗口置顶</label>
+            <label data-i18n="s72"><input type="checkbox" id="taskbarChk"> 在任务栏显示宠物</label>
           </div>
           <div class="inline-opts" style="margin-top:9px">
-            <label data-i18n="s73"><input type="checkbox" id="lowFpsChk"> 低帧率模式：非交互状态（工作 / 睡眠）限制为 30fps（FR-PET-010）</label>
+            <label data-i18n="s73"><input type="checkbox" id="lowFpsChk"> 低帧率模式：非交互状态（工作 / 睡眠）限制为 30帧</label>
           </div>
           <div class="inline-opts" style="margin-top:9px">
-            <label data-i18n="s179"><input type="checkbox" id="disableGpuChk"> 关闭硬件加速（显卡驱动异常或界面闪烁时使用，下次启动生效，FR-INT-006）</label>
+            <label data-i18n="s179"><input type="checkbox" id="disableGpuChk"> 关闭硬件加速（显卡驱动异常或界面闪烁时使用，下次启动生效，-006）</label>
           </div>
-          <div class="fnote" data-i18n="s74">默认置顶且不占用任务栏；关闭置顶后宠物位于普通窗口层级，可能被其他窗口遮挡。低帧率模式通过离散化动画步进降低 CPU 占用，不影响交互反馈。</div>
-          <div class="fnote" data-i18n="s180">开启后会在下次启动时为 WebView2 追加 --disable-gpu，可缓解部分显卡驱动导致的闪烁或黑屏；代价是滚动与动画更依赖 CPU。关闭开关并重启即可恢复。</div>
+          <div class="fnote" data-i18n="s74">默认置顶且不占用任务栏；关闭置顶后宠物位于普通窗口层级，可能被其他窗口遮挡。低帧率模式通过离散化动画步进降低 资源 占用，不影响交互反馈。</div>
+          <div class="fnote" data-i18n="s180">下次启动时让画面更省着来，能缓解有些电脑的闪烁或黑屏；代价是动画没那么顺滑。关掉再重启就恢复。</div>
         </div>
-        <div class="sec">
+        </details>
+        <div class="sec" id="walkSection">
           <h4><span data-i18n="walk.title">桌面散步</span> <span class="tag" data-i18n="walk.tag">默认关闭 · 自动抑制</span></h4>
           <div class="inline-opts" style="margin-bottom:8px">
             <label data-i18n="walk.enable"><input type="checkbox" id="walkEnabled"> 启用桌面散步（闲置后在当前屏幕内小幅走动）</label>
@@ -246,6 +259,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="inline-opts" style="margin-bottom:8px">
             <label data-i18n="walk.focus"><input type="checkbox" id="focusModeChk"> 专注模式 / 固定位置（暂停散步，宠物进入工作状态）</label>
           </div>
+          <details class="adv"><summary>散步的小节奏（可选）</summary>
           <div class="fgrid">
             <div class="frow"><label data-i18n="walk.freq">散步频率</label><select id="walkFreqSel">
               <option value="0" data-i18n="walk.freq0">不散步</option>
@@ -254,28 +268,34 @@ body { background: var(--bg); display: flex; flex-direction: column; }
               <option value="3" data-i18n="walk.freq3">3 次 / 周期</option>
             </select></div>
             <div class="frow"><label data-i18n="walk.dist">散步距离</label><select id="walkDistSel">
-              <option value="short" data-i18n="walk.short">短（约 80px）</option>
-              <option value="medium" data-i18n="walk.medium">中（约 140px）</option>
-              <option value="long" data-i18n="walk.long">长（约 200px）</option>
+              <option value="short" data-i18n="walk.short">短（一小段）</option>
+              <option value="medium" data-i18n="walk.medium">中（一段路）</option>
+              <option value="long" data-i18n="walk.long">长（绕一圈）</option>
             </select></div>
             <div class="frow"><label data-i18n="walk.idle">触发前需要静置（秒，30–600）</label><input id="walkIdleSec" type="number" min="30" max="600" step="10"></div>
           </div>
           <div class="fnote" data-i18n="walk.note">仅在宠物处于待机 / 睡眠、免打扰关闭、未开启专注模式、前台没有全屏应用时触发；任何点击、拖拽、对话都会立刻叫停。散步只做水平移动，不跨越显示器，也不会越过工作区。</div>
-          <div class="fnote" data-i18n="walk.skinNote">行走动画来自皮肤：内置矢量皮肤已内置慢走动画；自定义皮肤包需要提供 walk 状态，单图 / GIF 形象按设计不参与散步。</div>
+          <div class="fnote" data-i18n="walk.skinNote">走路的小模样来自形象本身：内置形象本来就会慢慢走；自己做的形象包要给我一张走路的图，单张图片就不散步啦。</div>
+          </details>
         </div>
         <div class="sec">
           <h4 data-i18n="s75">气泡与输入</h4>
           <div class="fgrid">
             <div class="frow"><label data-i18n="s76">闲置自动关闭（秒，15–300）</label><input id="idleClose" type="number" min="15" max="300" step="5"></div>
-            <div class="frow"><label data-i18n="s77">主动搭话频率</label><select id="chatterSel"><option value="off" data-i18n="s23">关闭</option><option value="low" data-i18n="s78">低（约 10 分钟）</option><option value="mid" data-i18n="s79">中（约 5 分钟）</option><option value="high" data-i18n="s80">高（约 2.5 分钟）</option></select></div>
-            <div class="frow"><label data-i18n="s81">气泡宽度（240–480 px）：<b id="bubbleWVal">340px</b></label><input id="bubbleW" type="range" min="240" max="480" step="10"></div>
+            <div class="frow" id="chatterRow"><label data-i18n="s77">主动搭话频率</label><select id="chatterSel"><option value="off" data-i18n="s23">关闭</option><option value="low" data-i18n="s78">低（约 10 分钟）</option><option value="mid" data-i18n="s79">中（约 5 分钟）</option><option value="high" data-i18n="s80">高（约 2.5 分钟）</option></select></div>
+          </div>
+          <details class="adv"><summary data-i18n="adv.title3">聊天气泡的小细节（可选）</summary>
+          <div class="fgrid">
+            <div class="frow"><label data-i18n="s81">气泡宽一点窄一点：<b id="bubbleWVal">340px</b></label><input id="bubbleW" type="range" min="240" max="480" step="10"></div>
           </div>
           <div class="inline-opts" style="margin-top:9px">
             <label data-i18n="s82"><input type="radio" name="enterMode" value="1" checked> Enter 发送 / Shift+Enter 换行</label>
             <label data-i18n="s83"><input type="radio" name="enterMode" value="0"> Enter 换行 / Ctrl+Enter 发送</label>
             <label data-i18n="s84"><input type="checkbox" id="newPerClick"> 每次点击宠物新开会话</label>
           </div>
+          </details>
         </div>
+        <details class="adv"><summary>安静陪伴的小设置（可选）</summary>
         <div class="sec">
           <h4><span data-i18n="ctx.title">情境陪伴（试点）</span> <span class="tag" data-i18n="ctx.tag">默认关闭 · 可撤销</span></h4>
           <div class="inline-opts" style="margin-bottom:8px">
@@ -288,7 +308,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="fnote" data-i18n="ctx.note">只读取本机时间与「气泡是否打开」，不读取窗口标题、键盘输入或应用列表，不产生网络请求。提示会显示「情境」徽标与判断依据，点击徽标可直接回到这里关闭。</div>
         </div>
         <div class="sec">
-          <h4><span data-i18n="s85">语音朗读</span> <span class="tag">FR-VOI-001 · TTS</span></h4>
+          <h4><span data-i18n="s85">语音朗读</span> <span class="tag">可选</span></h4>
           <div class="inline-opts">
             <label data-i18n="s86"><input type="checkbox" id="voiceChk"> 自动朗读 AI 回复（系统语音，不联网）</label>
           </div>
@@ -297,13 +317,15 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="frow"><label data-i18n="s88">语速（0.5–2）：<b id="voiceRateVal">1.0</b></label><input id="voiceRate" type="range" min="0.5" max="2" step="0.1"></div>
           </div>
           <div class="btn-row" style="margin-top:8px"><button id="voiceTest" data-i18n="s89">试听当前语音</button></div>
-          <div class="fnote" id="voiceNote" data-i18n="s90">使用 WebView2 内置 SpeechSynthesis 与系统语音包，不产生网络请求；每条 AI 回复也可单独点击 🔊 朗读。语音输入（ASR）尚未实现，将在后续版本接入本地运行时。</div>
+          <div class="fnote" id="voiceNote" data-i18n="s90">朗读用的是电脑自带的声音，不联网；每条回复也能单独点 🔊 听一遍。想让我听你说话，还得再等等。</div>
         </div>
+        </details>
         <div class="sec">
           <h4 data-i18n="s91">提醒与免打扰</h4>
           <div class="inline-opts" style="margin-bottom:8px">
             <label data-i18n="s92"><input type="checkbox" id="dndChk"> 免打扰模式（宠物睡眠，提醒静默排队，关闭后补发）</label>
           </div>
+          <details class="adv"><summary data-i18n="adv.title4">提醒的小细节（可选）</summary>
           <div class="fgrid">
             <div class="frow"><label data-i18n="s93">免打扰时段开始（留空为不启用）</label><input id="dndStart" type="time"></div>
             <div class="frow"><label data-i18n="s94">免打扰时段结束</label><input id="dndEnd" type="time"></div>
@@ -317,11 +339,11 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           </div>
           <div class="frow"><label data-i18n="s182">补发上限（分钟，超过则跳过，默认 1440）：</label><input id="reminderCatchUpMin" type="number" min="1" max="10080" step="30"></div>
           <div class="fnote" style="margin:6px 0 8px" data-i18n="s183">补发只针对真正错过的提醒，同一提醒最多播报一次；超过上限的旧提醒会被跳过并顺延（重复提醒）或移除（一次性提醒）。时区与 DST 变化不会重复触发；每日 / 每周按绝对间隔推进，跨 DST 的墙体时间最多偏移 1 小时。</div>
-          <div class="fnote" style="margin:0 0 8px" data-i18n="s101">对我说「25 分钟后提醒我喝水」「每天 8:30 提醒我站会」即可创建；触发时宠物会跳出来播报，支持稍后 5 分钟。提醒由主进程调度器驱动。</div>
+          <div class="fnote" style="margin:0 0 8px" data-i18n="s101">对我说「25 分钟后提醒我喝水」「每天 8:30 提醒我站会」即可创建；触发时宠物会跳出来播报，支持稍后 5 分钟。提醒由后台调度器驱动。</div>
           <details class="adv">
             <summary data-i18n="adv.title">实验性增强（默认关闭，不属于宠物核心能力）</summary>
             <div class="inline-opts" style="margin:8px 0">
-              <label data-i18n="s96"><input type="checkbox" id="healthChk"> 久坐 / 喝水提醒（FR-REM-006）</label>
+              <label data-i18n="s96"><input type="checkbox" id="healthChk"> 久坐 / 喝水提醒</label>
             </div>
             <div class="fgrid">
               <div class="frow"><label data-i18n="s97">久坐提醒间隔（分钟，0=关闭）</label><input id="sitMin" type="number" min="0" max="240" step="5"></div>
@@ -333,34 +355,31 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="fnote" style="margin:0" data-i18n="adv.note">这两项属于通用桌面助手能力，默认关闭；开启后全部在本地运行，不产生额外网络请求。</div>
           </details>
           <div id="remList"></div>
+          </details>
         </div>
       </div>
 
       <!-- 记忆 -->
       <div class="pane" id="tab-memory">
-        <h3 data-i18n="s102">长期记忆</h3><div class="p-desc" data-i18n="s103">对我说「记住：xxx」即可写入；每次对话按相关度自动注入最多 5 条（FR-MEM-001/002/004）</div>
+        <h3 data-i18n="s102">我们聊过的事</h3><div class="p-desc" data-i18n="s103">你随口说的事我会自己记在心里，不用特意告诉我。</div>
         <div class="sec">
-          <div style="display:flex;gap:8px">
-            <input id="memAddInput" placeholder="手动添加一条记忆，如：用户在杭州工作">
-            <button id="memAddBtn" class="primary" data-i18n="s104">添加</button>
-          </div>
-        </div>
-        <div class="sec">
-          <h4><span id="memCountLabel">记忆条目</span>（<b id="memCount">0</b>）</h4>
+          <h4><span id="memCountLabel" data-i18n="d.memTitle">我记得的小事</span>（<b id="memCount">0</b>）</h4>
           <div id="memList"></div>
+          <div class="fnote" data-i18n="mem.note">想让我忘掉哪件，点它旁边的小叉就好；我不会记着「你没做到」这类事。</div>
         </div>
+        <details class="adv"><summary data-i18n="adv.title2">聊得太久时（可选）</summary>
         <div class="sec">
-          <h4><span data-i18n="s107">上下文摘要</span> <span class="tag">FR-MEM-003</span></h4>
-          <div class="frow" style="max-width:360px"><label data-i18n="s108">会话超过多少轮后自动生成摘要（4–100）</label><input id="summaryThreshold" type="number" min="4" max="100" step="1"></div>
-          <div class="fnote" data-i18n="s109">超过阈值时，主进程调用当前模型把较早消息压缩成摘要；最近若干轮仍以原文发送。模型请求失败或返回空摘要时自动回退到轮数 / token 截断，不会阻断对话。</div>
+          <div class="frow" style="max-width:360px"><label data-i18n="s108">聊过多少轮后帮我收一收（4–100）</label><input id="summaryThreshold" type="number" min="4" max="100" step="1"></div>
+          <div class="fnote" data-i18n="s109">聊得太久时我会把早先的话轻轻收一收，最近的照旧留着；万一没收拾好，也不会打断我们说话。</div>
         </div>
+        </details>
       </div>
 
       <!-- 会话与数据 -->
       <div class="pane" id="tab-data">
-        <h3 data-i18n="s6">会话与数据</h3><div class="p-desc" data-i18n="s110">数据持久化于本地应用数据目录，不上传任何服务器（FR-DAT-004 / NFR-PRV）</div>
+        <h3 data-i18n="s6">会话与数据</h3><div class="p-desc" data-i18n="s110">我们的聊天都留在这台电脑的小房间里，不带出去。</div>
         <div class="sec">
-          <h4><span data-i18n="s111">会话历史</span> <span class="tag" data-i18n="d.tagSearch">FR-DAT-002 检索 / 导出 Markdown</span></h4>
+          <h4><span data-i18n="s111">会话历史</span> <span class="tag" data-i18n="d.tagSearch">可以翻翻旧对话</span></h4>
           <input id="sessSearch" placeholder="全文检索会话标题与消息…" style="margin-bottom:8px">
           <div class="btn-row" style="margin-top:0">
             <button id="sessBatchToggle" data-i18n="d.batchManage">批量管理</button>
@@ -374,68 +393,68 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div id="sessList"></div>
         </div>
         <div class="sec">
-          <h4 data-i18n="s113">导入 / 导出</h4>
+          <h4 data-i18n="s113">带走 / 找回</h4>
           <div class="btn-row" style="margin-top:0">
-            <button id="expAllMd" data-i18n="s114">导出全部会话（Markdown）</button>
-            <button id="expConfig" data-i18n="s115">导出配置（JSON，不含密钥）</button>
-            <button id="impConfigBtn" data-i18n="s116">导入配置（JSON）</button>
+            <button id="expAllMd" data-i18n="s114">导出全部会话（排版）</button>
+            <button id="expConfig" data-i18n="s115">备份我的小本本（不含口令）</button>
+            <button id="impConfigBtn" data-i18n="s116">从小本本恢复</button>
             <input type="file" id="impConfigFile" accept=".json,application/json" style="display:none">
           </div>
-          <div class="fnote" data-i18n="s117">导出文件位于应用数据目录的 exports 文件夹（见导出后的提示路径）。</div>
+          <div class="fnote" data-i18n="s117">备份会放在这台电脑里，做完我会告诉你放在哪儿。</div>
         </div>
         <div class="sec">
-          <h4><span data-i18n="bk.title">备份与恢复</span> <span class="tag" data-i18n="bk.tag">FR-DAT-005 本地快照</span></h4>
+          <h4><span data-i18n="bk.title">备份与恢复</span> <span class="tag" data-i18n="bk.tag">本地小快照</span></h4>
           <div class="btn-row" style="margin-top:0">
             <button id="bkCreate" class="primary" data-i18n="bk.create">创建备份</button>
             <button id="bkRefresh" data-i18n="bk.refresh">刷新列表</button>
             <button id="bkReveal" data-i18n="bk.reveal">打开备份目录</button>
           </div>
-          <div class="fnote" data-i18n="bk.note">备份只写入应用数据目录 backups/，包含会话、记忆、提醒与设置（不含 API Key）。最多保留 20 份；恢复前会自动为当前数据再存一份快照，密钥需在恢复后重新填写。</div>
+          <div class="fnote" data-i18n="bk.note">备份只写入应用数据目录 backups/，包含会话、记忆、提醒与设置（不含 口令）。最多保留 20 份；恢复前会自动为当前数据再存一份快照，口令需在恢复后重新填写。</div>
           <div id="bkList"></div>
         </div>
         <div class="sec" style="border-color:#F0C7C7">
-          <h4 style="color:var(--err)"><span data-i18n="s118">危险区</span> <span class="tag" style="color:var(--err);border-color:#F0C7C7;background:var(--err-bg)" data-i18n="d.tagConfirm">DR-003 二次确认</span></h4>
+          <h4 style="color:var(--err)"><span data-i18n="s118">危险区</span> <span class="tag" style="color:var(--err);border-color:#F0C7C7;background:var(--err-bg)" data-i18n="d.tagConfirm"> 二次确认</span></h4>
           <div class="btn-row" style="margin-top:0">
             <button class="danger" id="clrSessions" data-i18n="s120">清除全部会话</button>
             <button class="danger" id="clrMemories" data-i18n="s121">清除全部记忆</button>
             <button class="danger" id="clrAll" data-i18n="s122">重置全部数据</button>
           </div>
-          <div class="fnote" data-i18n="s123">「重置全部数据」将同时清除供应商配置（含系统凭据管理器中的密钥）、人格、提醒与设置，并恢复宠物初始位置。</div>
+          <div class="fnote" data-i18n="s123">「重置全部数据」将同时清除供应商配置（含系统系统小盒子中的口令）、性格、提醒与设置，并恢复宠物初始位置。</div>
         </div>
         <div class="fnote" id="statsLine"></div>
       </div>
 
       <!-- 隐私 -->
       <div class="pane" id="tab-privacy">
-        <h3 data-i18n="s124">隐私与安全</h3><div class="p-desc" data-i18n="s125">零埋点 · 数据仅存本地 · 密钥不进入渲染层 · 出站域名公开披露（FR-SYS-003 / NFR-SEC-003 / NFR-PRV）</div>
+        <h3 data-i18n="s124">我的小秘密</h3><div class="p-desc" data-i18n="s125">你说的话只在这个小房间里 · 我不会悄悄带出去</div>
         <div class="sec">
-          <h4 data-i18n="s126">本地数据</h4>
+          <h4 data-i18n="s126">小房间里的东西</h4>
           <div id="privacyInfo" class="privacy-grid"></div>
         </div>
         <div class="sec">
-          <h4 data-i18n="s127">出站域名披露 <span class="tag" data-i18n="d.staticNote">静态说明</span></h4>
-          <div class="fnote" style="margin:0" data-i18n-html="h129">仅在以下场景发起网络请求：① 对话 → 你配置的模型服务域名；② 天气 → <code>geocoding-api.open-meteo.com</code>、<code>api.open-meteo.com</code>；③ 联网搜索 → <code>html.duckduckgo.com</code>；④ 更新检查 → 默认 <code>api.github.com</code> 或你填写的清单地址。应用不提供逐请求审计表；本地日志已脱敏，不含密钥与对话内容。</div>
+          <h4 data-i18n="s127">我什么时候会出门 <span class="tag" data-i18n="d.staticNote">一直如此</span></h4>
+          <div class="fnote" style="margin:0" data-i18n-html="h129">只有你让我说话、查天气、找资料或看看有没有新版本时，我才出门跑一趟。其他时候我都待在这里，不会把你说的话带出去。</div>
         </div>
-        <div class="sec">
-          <h4><span data-i18n="s133">工具能力与授权</span> <span class="tag">FR-TOOL-001/003 / NFR-SEC-002</span></h4>
+        <div class="sec" id="toolSection">
+          <h4><span data-i18n="s133">它能帮你做的事</span> <span class="tag">可选</span></h4>
           <div class="inline-opts" style="margin:0 0 8px">
-            <label data-i18n="s134"><input type="checkbox" id="toolEnabled"> 允许模型调用本地工具（关闭后所有工具不可用）</label>
+            <label data-i18n="s134"><input type="checkbox" id="toolEnabled"> 允许我帮你做点小事（关掉后我就只陪你聊天）</label>
           </div>
           <div id="toolAuthList"></div>
-          <h4 style="margin-top:14px"><span data-i18n="gr.title">授权历史</span> <span class="tag">P-08</span></h4>
-          <div class="fnote" style="margin-top:0" data-i18n="gr.note">记录最近 50 次「始终允许 / 始终拒绝 / 撤销」操作（只含工具名与时间，不含调用参数）。逐项改为「每次询问」或点击下方按钮即可撤销全部记忆授权。</div>
+          <h4 style="margin-top:14px"><span data-i18n="gr.title">你点过头的事</span> <span class="tag"></span></h4>
+          <div class="fnote" style="margin-top:0" data-i18n="gr.note">这里只留下最近 50 次你点头或摇头的小事（哪一件、什么时候），不记具体内容。想让我每次都问一声，把那项改回去就好。</div>
           <div id="grantList"></div>
           <div class="btn-row" style="margin-top:8px"><button id="grantReset" data-i18n="gr.reset">撤销全部记忆授权</button></div>
-          <div class="fnote" style="margin-top:8px" data-i18n-html="h135">工具白名单在编译期固定：创建提醒、读取剪贴板、打开白名单链接、启动白名单应用、查询天气、联网搜索。天气与联网搜索默认拒绝，需在下方显式改为允许；不存在执行任意命令的通道（NFR-SEC-002）。</div>
+          <div class="fnote" style="margin-top:8px" data-i18n-html="h135">我能帮你做的事就这几件：记提醒、看你同意的剪贴板、打开你同意的网页或应用、查天气和找资料。天气与找资料默认要你点头才行。</div>
           <div style="display:flex;gap:8px;margin-top:8px">
-            <input id="wlAdd" placeholder="追加允许打开的域名，如 example.com">
-            <button id="wlAddBtn" data-i18n="s136">添加域名</button>
+            <input id="wlAdd" placeholder="追加允许打开的地址，如 example.com">
+            <button id="wlAddBtn" data-i18n="s136">添加地址</button>
           </div>
           <div id="wlList" style="margin-top:6px"></div>
         </div>
         <div class="sec">
-          <h4 data-i18n="s137">敏感能力</h4>
-          <div class="fnote" style="margin:0" data-i18n="s138">截图能力未启用。剪贴板仅在两种情况下被读取：你在「宠物与交互」中开启感知后由主进程比对变化（不保存、不上传），或你主动点击提示 / 模型调用 read_clipboard 且经你授权（NFR-PRV-003）。</div>
+          <h4 data-i18n="s137">需要你点头的事</h4>
+          <div class="fnote" style="margin:0" data-i18n="s138">截图能力未启用。剪贴板仅在两种情况下被读取：你在「宠物与交互」中开启感知后由后台比对变化（不保存、不上传），或你主动点击提示 / 陪聊方式调用 read_clipboard 且经你授权。</div>
         </div>
       </div>
 
@@ -456,15 +475,15 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <summary data-i18n="n221.title">v2.2.1 修复了什么</summary>
           <ul>
             <li data-i18n="n221.i1">更新检查支持 GitHub Releases 清单：读取 tag_name / body / assets，不再误报「缺少 version 字段」</li>
-            <li data-i18n="n221.i2">下载安装包地址自动取 assets 里的安装包，不再把 API 地址当成下载链接</li>
+            <li data-i18n="n221.i2">安装链接会挑真正的安装包，不会再给出一个打不开的地址</li>
           </ul>
         </details>
         <details>
           <summary data-i18n="n220.title">v2.2.0 新增了什么</summary>
           <ul>
             <li data-i18n="n220.i1">单实例运行：重复启动只唤起已有宠物，不再产生第二套托盘与提醒调度器</li>
-            <li data-i18n="n220.i2">首次启动引导：三步完成模型选择、密钥填写与隐私告知，可跳过并随时重新打开</li>
-            <li data-i18n="n220.i3">渲染层启用内容安全策略（CSP）：禁止内联脚本、插件与内嵌框架，仅允许本地资源与 IPC</li>
+            <li data-i18n="n220.i2">首次启动引导：三步完成陪聊方式选择、口令填写与隐私告知，可跳过并随时重新打开</li>
+            <li data-i18n="n220.i3">界面启用内容安全策略（CSP）：禁止内联脚本、小工具与内嵌框架，仅允许本地资源与 IPC</li>
             <li data-i18n="n220.i4">硬件加速开关、日志轮转、备份恢复与会话批量管理已在后续版本补齐；无障碍、安全模式与自动清理仍在后续里程碑</li>
           </ul>
         </details>
@@ -478,7 +497,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
         <details>
           <summary data-i18n="n213.title">v2.1.3 新增了什么</summary>
           <ul>
-            <li data-i18n="n213.i1">界面中英双语补全：设置页、气泡与宠物菜单的界面文案全部接入 i18n；人格、模型与皮肤名等内容保持原文</li>
+            <li data-i18n="n213.i1">界面中英双语补全：设置页、气泡与宠物菜单的界面文案全部接入 i18n；性格、陪聊方式与皮肤名等内容保持原文</li>
             <li data-i18n="n213.i2">更新检查默认关闭，启动不再产生隐藏出站请求；手动「检查更新」仍可随时使用</li>
             <li data-i18n="n213.i3">久坐/喝水提醒与剪贴板感知折叠进「提醒 → 实验性增强」，默认关闭</li>
             <li data-i18n="n213.i4">移除已无界面的用量统计与出站审计后端接口，出站记录改写入脱敏本地日志</li>
@@ -488,7 +507,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <summary data-i18n="s141">v2.1.2 收敛了什么</summary>
           <ul>
             <li data-i18n="s142">移除「关于」页的费用估算与价格输入，仅保留产品信息、隐私说明与更新入口</li>
-            <li data-i18n="s143">移除隐私页的逐请求出站审计表，改为静态域名披露；本地结构化日志仍脱敏保留</li>
+            <li data-i18n="s143">移除隐私页的逐请求出站审计表，改为静态地址披露；本地结构化日志仍脱敏保留</li>
             <li data-i18n="s144">移除供应商编辑中的自定义请求头输入，避免敏感头明文落盘</li>
             <li data-i18n="s145">移除「关于」页内嵌的 SRS 覆盖对照表，需求追踪统一回到 docs/SRS</li>
             <li data-i18n="s146">久坐/喝水、剪贴板感知、天气/搜索降级为默认关闭的实验性增强，不再作为主卖点</li>
@@ -497,58 +516,58 @@ body { background: var(--bg); display: flex; flex-direction: column; }
         <details>
           <summary data-i18n="s147">v2.1.1 新增了什么</summary>
           <ul>
-            <li data-i18n-html="h148">Codex 宠物（FR-SKN-003）：导入 <code>pet.json</code> + 1536×1872 图集（8 列 × 9 行、单格 192×208），九行按契约帧序播放并映射八态；可维护帧、时长与状态复用，并导出为 Codex 宠物包</li>
-            <li data-i18n-html="h150">八态单图（FR-SKN-002）：单张 4 列 × 2 行图片按行读取切成 <code>idle / happy / sleep / work / click / drag / error / talk</code>，逐格裁留白、统一画布、底边对齐</li>
+            <li data-i18n-html="h148">Codex 宠物：导入 <code>pet.json</code> + 1536×1872 图集（8 列 × 9 行、单格 192×208），九行按契约帧序播放并映射八态；可维护帧、时长与状态复用，并导出为 Codex 宠物包</li>
+            <li data-i18n-html="h150">八态单图：单张 4 列 × 2 行图片按行读取切成 <code>idle / happy / sleep / work / click / drag / error / talk</code>，逐格裁留白、统一画布、底边对齐</li>
             <li data-i18n="s152">皮肤维护工具：八态诊断 / 修复、逐状态替换、批量导入、清理未引用资源、导出备份；皮肤包上限调整为 128 MB / 64 MB / 256 MB / 200 条目</li>
           </ul>
         </details>
         <details>
           <summary data-i18n="s153">v2.1 新增了什么</summary>
           <ul>
-            <li data-i18n="s154">会话摘要压缩（FR-MEM-003）：超过阈值后由当前模型压缩较早消息，摘要作为上下文前缀；失败自动回退截断</li>
-            <li data-i18n="s155">TTS 朗读（FR-VOI-001）：系统语音选择、语速调节、自动朗读与逐条重读，全程不联网</li>
-            <li data-i18n="s156">低帧率模式（FR-PET-010）：工作 / 睡眠状态约 30fps，降低 CPU 占用</li>
-            <li data-i18n="s157">结构化日志（NFR-MNT-001）：JSON Lines + 级别 + 密钥脱敏</li>
+            <li data-i18n="s154">会话摘要压缩：超过阈值后由当前陪聊方式压缩较早消息，摘要作为前文前缀；失败自动回退截断</li>
+            <li data-i18n="s155">朗读 朗读：系统语音选择、语速调节、自动朗读与逐条重读，全程不联网</li>
+            <li data-i18n="s156">低帧率模式：工作 / 睡眠状态约 30帧，降低 资源 占用</li>
+            <li data-i18n="s157">结构化日志：JSON Lines + 级别 + 口令脱敏</li>
           </ul>
         </details>
         <details>
           <summary data-i18n="s158">v2.0 实现了什么</summary>
           <ul>
             <li data-i18n="s159">真实系统能力：透明无边框置顶宠物窗口（置顶/任务栏可见性可配置）、独立气泡窗口（智能上下翻转 + 尾巴箭头 + 跟随移动 + 边缘拖拽调宽）、系统托盘（左键唤起 / 右键菜单）、全局快捷键（Ctrl+Shift+Space 唤起、Ctrl+, 设置）、开机自启、点击穿透、失焦自动关闭并恢复原前台窗口</li>
-            <li data-i18n="s160">主进程对话：OpenAI / Anthropic / Gemini 三类流式协议适配、SSE 逐 token 推送、停止生成、非流式自动降级、超时/5xx 自动重试、429 冷却、上下文超长自动裁剪、错误分类；密钥存 Windows 凭据管理器，渲染层不可见（FR-MDL-007/009/012/013、NFR-SEC-001）</li>
+            <li data-i18n="s160">我学会了一个字一个字地说话，也能随时停下来；聊得太久会把早先的话轻轻收一收，说得不顺时会自己再试一次。口令放在系统小盒子里，界面上看不到。</li>
             <li data-i18n="s161">v2.0 新增：工具调用闭环（函数调用 → 逐项授权 → 执行 → 结果回传 → 多轮续答，覆盖 OpenAI / Anthropic / Gemini 三协议）、皮肤包导入（zip：图集 + 状态机 + 提示音）、久坐/喝水提醒与免打扰时段、剪贴板感知、自动更新检查与手动安装、中英文界面切换（费用估算与出站审计 UI 已于 v2.1.2 移除）</li>
-            <li data-i18n="s162">其他功能：3 套人格 + 皮肤双向联动（含供应商绑定）、八态动画、拖拽与位置记忆、缩放、快捷动作、长期记忆注入、自然语言提醒（主进程调度器，支持一次性/每日/每周/间隔）、免打扰与补发、主动搭话、会话持久化/检索/导出、配置导入导出与 ID 重映射</li>
+            <li data-i18n="s162">其他功能：3 套性格 + 皮肤双向联动（含供应商绑定）、八态动画、拖拽与位置记忆、缩放、快捷动作、长期记忆带在身边、自然语言提醒（后台调度器，支持一次性/每日/每周/间隔）、免打扰与补发、主动搭话、会话持久化/检索/导出、配置导入导出与 ID 重映射</li>
           </ul>
         </details>
         <details>
           <summary data-i18n="s163">隐私说明</summary>
           <ul>
-            <li data-i18n="s164">零上报、零埋点；对话与配置仅存本机应用数据目录；API Key 仅存于 Windows 凭据管理器，不进入数据文件、日志与导出文件（DS-001）</li>
-            <li data-i18n="s165">除模型对话外，仅在用户主动使用天气、联网搜索或更新检查时访问对应服务；完整出站域名见「隐私」页</li>
+            <li data-i18n="s164">零上报、零埋点；对话与配置仅存本机应用数据目录；口令 仅存于 系统小盒子，不进入数据文件、日志与导出文件</li>
+            <li data-i18n="s165">除陪聊方式对话外，仅在用户主动使用天气、联网搜索或更新检查时访问对应服务；完整出站地址见「隐私」页</li>
           </ul>
         </details>
         <details open>
-          <summary data-i18n="about.lang">界面语言（FR-SYS-006）</summary>
+          <summary data-i18n="about.lang">界面语言</summary>
           <div class="inline-opts" style="margin-top:6px">
             <label><input type="radio" name="langSel" value="zh"> <span data-i18n="d.langZh">中文</span></label>
             <label><input type="radio" name="langSel" value="en"> English</label>
           </div>
-          <div class="fnote" style="margin:6px 0 0" data-i18n="s168">语言切换即时生效；气泡、宠物菜单与设置页同步。模型回复语言由人格 System Prompt 决定，不受此开关影响。</div>
+          <div class="fnote" style="margin:6px 0 0" data-i18n="s168">语言切换即时生效；气泡、宠物菜单与设置页同步。陪聊方式回复语言由性格 性格设定 决定，不受此开关影响。</div>
         </details>
         <details>
           <summary data-i18n="g.reopen">重新打开首次引导</summary>
-          <div class="fnote" style="margin:6px 0 8px" data-i18n="g.reopenDesc">回顾模型选择、密钥填写与隐私告知；不会修改现有配置。</div>
+          <div class="fnote" style="margin:6px 0 8px" data-i18n="g.reopenDesc">回顾陪聊方式选择、口令填写与隐私告知；不会修改现有配置。</div>
           <button id="guideOpen" data-i18n="g.reopenBtn">打开引导</button>
         </details>
         <details open>
           <summary data-i18n="diag.title">本地诊断包</summary>
-          <div class="fnote" style="margin:6px 0 8px" data-i18n="diag.note">纯本地生成：包含版本、操作系统、数据目录、条目计数、脱敏设置快照与日志尾部（最近 200 行）；不包含会话正文、记忆正文、提醒内容、密钥或皮肤资源。文件写入应用数据目录的 exports/，是否分享由你决定。</div>
+          <div class="fnote" style="margin:6px 0 8px" data-i18n="diag.note">纯本地生成：包含版本、操作系统、数据目录、条目计数、脱敏设置快照与日志尾部（最近 200 行）；不包含会话正文、记忆正文、提醒内容、口令或皮肤资源。文件写入应用数据目录的 exports/，是否分享由你决定。</div>
           <div class="btn-row"><button id="diagExport" data-i18n="diag.btn">生成诊断包</button><button id="diagReveal" data-i18n="diag.reveal">打开导出目录</button></div>
           <div class="fnote" id="diagLine"></div>
         </details>
         <details>
-          <summary data-i18n="s169">自动更新（FR-SYS-004）</summary>
-          <div class="frow"><label data-i18n="s170">更新清单地址（HTTPS JSON）</label><input id="updateUrl" placeholder="https://…/latest.json"></div>
+          <summary data-i18n="s169">自动更新</summary>
+          <div class="frow"><label data-i18n="s170">看看有没有新版本（地址）</label><input id="updateUrl" placeholder="https://…/latest.json"></div>
           <div class="inline-opts" style="margin-top:8px">
             <label data-i18n="s171"><input type="checkbox" id="updateAuto"> 启动时自动检查更新（默认关闭；仅提示，不自动安装，不静默下载）</label>
           </div>
@@ -569,26 +588,52 @@ body { background: var(--bg); display: flex; flex-direction: column; }
 <script>
 'use strict';
 let editProvId = null, editPersId = null;
-// P-06：与宠物八态动画保持一致，人格可选择切换时的进入动画。
+// 与宠物八态动画保持一致，性格可选择切换时的进入动画。
 const ANIM_STATES = ['idle', 'happy', 'sleep', 'work', 'click', 'drag', 'error', 'talk'];
 
+let currentTab = 'pet';
 function switchTab(tab) {
+  if (tab === 'memory' && !warmUnlocked('memory')) tab = 'pet';
+  currentTab = tab;
   $id('setNav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $id('setBody').querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'tab-' + tab));
+  const menu = $id('navMoreMenu');
+  if (menu) menu.hidden = true;
 }
 $id('setNav').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]');
   if (b) switchTab(b.dataset.tab);
 });
+$id('navMoreBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const menu = $id('navMoreMenu');
+  if (menu) menu.hidden = !menu.hidden;
+});
+document.addEventListener('click', e => {
+  const menu = $id('navMoreMenu');
+  if (menu && !e.target.closest('.nav-more-wrap')) menu.hidden = true;
+});
+function applyWarmGates() {
+  const mem = $id('navMemory');
+  if (mem) mem.hidden = !warmUnlocked('memory');
+  const walk = $id('walkSection');
+  if (walk) walk.hidden = !warmUnlocked('walk');
+  const chatter = $id('chatterRow');
+  if (chatter) chatter.hidden = !warmUnlocked('chatter');
+  const tools = $id('toolSection');
+  if (tools) tools.hidden = !warmUnlocked('tools');
+  if (currentTab === 'memory' && !warmUnlocked('memory')) switchTab('pet');
+}
 $id('setClose').addEventListener('click', () => curWin.hide());
 function renderAll() {
   renderProvList(); renderProvEditor(); renderActiveProv();
   renderPsList(); renderPeEditor();
   renderPetTab(); renderMemTab(); renderSessList(); renderPrivacyTab(); renderAbout();
+  applyWarmGates();
   loadBackups();
 }
 
-/* ============ 模型 ============ */
+/* ============ 陪聊方式 ============ */
 function renderProvList() {
   const list = $id('provList');
   list.innerHTML = '';
@@ -611,8 +656,8 @@ async function renderProvEditor() {
     set('pvName', p.name); set('pvType', p.type); set('pvBase', p.baseUrl); set('pvModel', p.model);
     const pr = p.params || {};
     $id('pvTemp').value = pr.temp; $id('pvTopP').value = pr.topP;
-    $id('pvMaxTok').value = pr.maxTokens; $id('pvRounds').value = pr.ctxRounds;
-    $id('pvCtxTok').value = pr.ctxTokens || 8000;
+    $id('pvMaxTok').value = pr.max字数; $id('pvRounds').value = pr.ctxRounds;
+    $id('pvCtxTok').value = pr.ctx字数 || 8000;
     $id('pvTimeout').value = pr.timeout; $id('pvRetry').value = pr.retry;
     $id('pvStream').value = pr.stream === false ? '0' : '1';
     $id('pvDefault').checked = !!p.isDefault;
@@ -667,8 +712,8 @@ function renderActiveProv() {
   const isMock = !!pick && pick.type === 'mock';
   let text;
   if (!pick) text = '当前没有可用供应商，请先新增或恢复默认配置';
-  else if (isMock) text = '当前生效：' + pick.name + ' — 回复为内置演示内容，不会调用任何模型。配置真实供应商并勾选「设为默认」后，对话会自动切换。';
-  else text = '当前生效：' + pick.name + ' / ' + (pick.model || '（未填模型名）') + (bound && bound.id !== pick.id ? '（会话原绑定已失效，已自动回退到默认供应商）' : '');
+  else if (isMock) text = '当前生效：' + pick.name + ' — 回复为内置演示内容，不会调用任何陪聊方式。配置真实供应商并勾选「设为默认」后，对话会自动切换。';
+  else text = '当前生效：' + pick.name + ' / ' + (pick.model || '（未填陪聊方式名）') + (bound && bound.id !== pick.id ? '（会话原绑定已失效，已自动回退到默认供应商）' : '');
   box.textContent = text;
   box.className = 'pv-active' + (isMock ? ' mock' : '');
 }
@@ -684,9 +729,9 @@ function provFormVals() {
     params: {
       temp: clampNum($id('pvTemp').value, 0, 2, 0.8),
       topP: clampNum($id('pvTopP').value, 0, 1, 1),
-      maxTokens: clampNum($id('pvMaxTok').value, 64, 8192, 1024),
+      max字数: clampNum($id('pvMaxTok').value, 64, 8192, 1024),
       ctxRounds: clampNum($id('pvRounds').value, 0, 50, 10),
-      ctxTokens: clampNum($id('pvCtxTok').value, 512, 128000, 8000),
+      ctx字数: clampNum($id('pvCtxTok').value, 512, 128000, 8000),
       timeout: clampNum($id('pvTimeout').value, 5, 120, 30),
       retry: clampNum($id('pvRetry').value, 0, 5, 2),
       stream: $id('pvStream').value === '1',
@@ -697,8 +742,8 @@ function provFormVals() {
 function saveProvider() {
   const v = provFormVals();
   if (!v.name) { toast('请填写供应商名称', 'warn'); return null; }
-  if (v.type !== 'mock' && !v.baseUrl) { toast('请填写 BaseURL', 'warn'); return null; }
-  if (v.type !== 'mock' && !v.model) { toast('请填写模型名', 'warn'); return null; }
+  if (v.type !== 'mock' && !v.baseUrl) { toast('请填写 服务地址', 'warn'); return null; }
+  if (v.type !== 'mock' && !v.model) { toast('请填写陪聊方式名', 'warn'); return null; }
   if (editProvId) {
     const p = getProv(editProvId);
     Object.assign(p, { name: v.name, type: v.type, baseUrl: v.baseUrl, model: v.model, params: v.params, apiKey: '' });
@@ -710,7 +755,7 @@ function saveProvider() {
     editProvId = p.id;
   }
   if (v.key) invoke('key_set', { id: editProvId, key: v.key });
-  // 设为默认时：自动把仍绑定演示模式的人格迁移到该供应商，避免「配好了却还在用演示模式」
+  // 设为默认时：自动把仍绑定演示模式的性格迁移到该供应商，避免「配好了却还在用演示模式」
   let migrated = 0;
   if (v.isDefault && v.type !== 'mock') {
     S.personas.forEach(ps => {
@@ -729,7 +774,7 @@ function saveProvider() {
   saveState();
   renderProvList();
   renderActiveProv();
-  if (migrated > 0) toast('已设为默认，' + migrated + ' 个人格自动从演示模式切换到「' + v.name + '」', 'ok');
+  if (migrated > 0) toast('已设为默认，' + migrated + ' 个性格自动从演示模式切换到「' + v.name + '」', 'ok');
   return editProvId;
 }
 $id('pvSave').addEventListener('click', () => {
@@ -749,7 +794,7 @@ $id('pvTest').addEventListener('click', async () => {
       const dl = $id('dlModels');
       dl.innerHTML = (r.models || []).map(m => '<option value="' + esc(m) + '">').join('');
       if (r.models && r.models.length && r.models.indexOf($id('pvModel').value) < 0) {
-        t.textContent += '（当前模型名不在列表中，可在模型名输入框下拉选择）';
+        t.textContent += '（当前陪聊方式名不在列表中，可在陪聊方式名输入框下拉选择）';
       }
     } else {
       t.className = 'test-line show err';
@@ -767,8 +812,8 @@ $id('pvDelete').addEventListener('click', async () => {
   const p = getProv(editProvId);
   if (!p) return;
   const refs = S.personas.filter(ps => ps.providerId === p.id);
-  if (refs.length) { toast('被人格「' + refs.map(r => r.name).join('、') + '」引用，请先在人格中改绑（SRS 4.1）', 'warn'); return; }
-  if (!confirm('删除供应商「' + p.name + '」？\n将同时删除其密钥引用，操作不可撤销。')) return;
+  if (refs.length) { toast('被性格「' + refs.map(r => r.name).join('、') + '」引用，请先在性格中改绑（SRS 4.1）', 'warn'); return; }
+  if (!confirm('删除供应商「' + p.name + '」？\n将同时删除其口令引用，操作不可撤销。')) return;
   invoke('key_delete', { id: p.id });
   S.providers = S.providers.filter(x => x.id !== p.id);
   if (!S.providers.some(x => x.isDefault) && S.providers[0]) S.providers[0].isDefault = true;
@@ -778,7 +823,7 @@ $id('pvDelete').addEventListener('click', async () => {
   toast('已删除', 'ok');
 });
 
-/* ============ 人格 ============ */
+/* ============ 性格 ============ */
 function renderPsList() {
   const list = $id('psList');
   list.innerHTML = '';
@@ -828,7 +873,7 @@ function renderPeEditor() {
 $id('peNew').addEventListener('click', () => { editPersId = null; renderPsList(); renderPeEditor(); });
 $id('peSave').addEventListener('click', () => {
   const name = $id('peName').value.trim();
-  if (!name) { toast('请填写人格名称', 'warn'); return; }
+  if (!name) { toast('请填写性格名称', 'warn'); return; }
   const qas = [...$id('qaRows').querySelectorAll('.qa-row')].map(r => ({
     label: r.children[0].value.trim(), prompt: r.children[1].value.trim(),
   })).filter(q => q.label && q.prompt);
@@ -849,12 +894,12 @@ $id('peSave').addEventListener('click', () => {
   }
   saveState();
   renderPsList(); renderPeEditor();
-  toast('人格已保存', 'ok');
+  toast('性格已保存', 'ok');
 });
 $id('peDelete').addEventListener('click', () => {
   const ps = getPers(editPersId);
   if (!ps) return;
-  if (!confirm('删除人格「' + ps.name + '」？\n其历史会话将保留，但标记为「人格已删除」（SRS 4.1）。')) return;
+  if (!confirm('删除性格「' + ps.name + '」？\n其历史会话将保留，但标记为「性格已删除」（SRS 4.1）。')) return;
   S.personas = S.personas.filter(x => x.id !== ps.id);
   if (S.settings.lastPersonaId === ps.id && S.personas[0]) S.settings.lastPersonaId = S.personas[0].id;
   editPersId = null;
@@ -867,7 +912,7 @@ $id('peExport').addEventListener('click', async () => {
   const data = ps ? { persona: clone(ps) } : { personas: S.personas.map(p => clone(p)) };
   try {
     const path = await invoke('export_text', {
-      filename: (ps ? '人格-' + ps.name : '全部人格') + '.json',
+      filename: (ps ? '性格-' + ps.name : '全部性格') + '.json',
       content: JSON.stringify(data, null, 2),
     });
     toast('已导出：' + path, 'ok');
@@ -883,10 +928,10 @@ $id('peImportFile').addEventListener('change', e => {
       const j = JSON.parse(rd.result);
       const list = j.persona ? [j.persona] : (j.personas || []);
       if (!list.length) throw new Error('未找到 persona 字段');
-      // P-11：导入前检测同名人格，由用户决定覆盖或保留两份，避免静默产生重复条目。
+      // ：导入前检测同名性格，由用户决定覆盖或保留两份，避免静默产生重复条目。
       const dupNames = list.filter(p => p.name && S.personas.some(x => x.name === p.name)).map(p => p.name);
       const overwrite = dupNames.length
-        ? confirm('检测到同名人格：' + dupNames.join('、') + '\n确定 = 覆盖同名条目；取消 = 保留两份（新条目自动改名）')
+        ? confirm('检测到同名性格：' + dupNames.join('、') + '\n确定 = 覆盖同名条目；取消 = 保留两份（新条目自动改名）')
         : false;
       let n = 0;
       list.forEach(p => {
@@ -909,7 +954,7 @@ $id('peImportFile').addEventListener('change', e => {
         n++;
       });
       saveState(); renderPsList();
-      toast('已导入 ' + n + ' 个人格', 'ok');
+      toast('已导入 ' + n + ' 个性格', 'ok');
     } catch (err) { toast('导入失败：' + err.message, 'err'); }
     e.target.value = '';
   };
@@ -917,7 +962,7 @@ $id('peImportFile').addEventListener('change', e => {
 });
 
 /* ============ 宠物与交互 ============ */
-/* FR-VOI-001：系统语音列表由 WebView2 异步提供，onvoiceschanged 后重新填充 */
+/* -001：系统语音列表由 WebView2 异步提供，onvoiceschanged 后重新填充 */
 let voiceList = [];
 function loadVoices() {
   try { voiceList = window.speechSynthesis ? (speechSynthesis.getVoices() || []) : []; }
@@ -1028,10 +1073,10 @@ function renderPetTab() {
     }
     c.onclick = () => {
       if (item.type === 'builtin') {
-        // FR-PSN-005：若该皮肤绑定了人格，则同步切换人格与其供应商
+        // -005：若该皮肤绑定了性格，则同步切换性格与其供应商
         const ps = useBuiltinSkin(item.key);
         saveState(); renderPetTab();
-        toast('已切换皮肤：' + SKINS[item.key].label + (ps ? '（人格：' + ps.name + '）' : ''), 'ok');
+        toast('已切换皮肤：' + SKINS[item.key].label + (ps ? '（性格：' + ps.name + '）' : ''), 'ok');
       } else {
         useCustomSkin(item.id);
         saveState(); renderPetTab();
@@ -1260,7 +1305,7 @@ function renderSkinMaintenance() {
   }
   diag.innerHTML = t('d.skinNoCustom') + '。';
 }
-/* FR-SKN-003：Codex 宠物的行 / 帧维护
+/* -003：Codex 宠物的行 / 帧维护
    九行固定（行序不可改），每行只允许 1..契约上限帧，时长单位为 ms；未使用的列不会产生帧。 */
 const CODEX_ROW_LABELS = [
   ['idle', '待机', 6], ['running-right', '向右跑', 8], ['running-left', '向左跑', 8],
@@ -1271,7 +1316,7 @@ const CODEX_STATE_LABELS = [
   ['idle', '待机'], ['drag', '拖拽'], ['click', '点击'], ['talk', '说话'],
   ['sleep', '睡眠'], ['work', '工作'], ['happy', '开心'], ['error', '错误'],
 ];
-// 与主进程 codex_state_map 保持一致：Codex 行 -> DeskPet 八态的默认复用
+// 与后台 codex_state_map 保持一致：Codex 行 -> DeskPet 八态的默认复用
 const CODEX_STATE_DEFAULTS = {
   idle: 'idle', drag: 'running-right', click: 'jumping', talk: 'waiting',
   sleep: 'idle', work: 'running', happy: 'waving', error: 'failed',
@@ -1666,13 +1711,13 @@ $id('skinReset').addEventListener('click', () => {
   saveState(); renderPetTab();
   toast('已切换回内置矢量皮肤（导入的皮肤仍保留在列表中）', 'ok');
 });
-// 单张图片导入入口已屏蔽：保留兜底，旧渲染层缓存仍触发 input 时直接丢弃，不写入皮肤库
+// 单张图片导入入口已屏蔽：保留兜底，旧界面缓存仍触发 input 时直接丢弃，不写入皮肤库
 $id('skinFile')?.addEventListener('change', e => {
   e.target.value = '';
   toast(t('s48_off'), 'warn');
 });
 /* 八态单图落库：切割结果 → 可维护皮肤包（原图与去背景两条导入路径共用）。
-   extra.source 记录切割来源；extra.background 记录去背景参数，便于追溯。 */
+   extra.source 记录切割来源；extra.background 记录去背景细项，便于追溯。 */
 function saveEightStateSkin(info, base, extra) {
   const name = base || '八态皮肤';
   const sheet = {
@@ -1713,9 +1758,9 @@ $id('skinSheetFile').addEventListener('change', e => {
     toast('已导入八态单图：' + base + ' · 4×2 切割为 8 张（' + info.order.join(' / ') + '）', 'ok');
   }).catch(err => toast('八态单图切割失败：' + (err && err.message ? err.message : err), 'err'));
 });
-/* FR-SKN-002：皮肤包由主进程解压校验，渲染层只拿到已转成 data URL 的资源 */
+/* -002：皮肤包由后台解压校验，界面只拿到已转成 data URL 的资源 */
 $id('skinPackPick').addEventListener('click', () => $id('skinPackFile').click());
-// P-11：导入前先预览名称 / 版本 / 状态覆盖 / 体积，并对同名包给出覆盖或取消的选择。
+// ：导入前先预览名称 / 版本 / 状态覆盖 / 体积，并对同名包给出覆盖或取消的选择。
 let pendingSkinPack = null;
 function skinPackSave(pack) {
   const entry = { id: uid('sk'), type: 'pack', name: pack.name || '导入皮肤', label: pack.name || '导入皮肤', pack, ts: Date.now() };
@@ -1776,7 +1821,7 @@ $id('skinPackFile').addEventListener('change', e => {
 /* Codex 宠物导入入口已屏蔽：按钮与「导出为 Codex 宠物」均已移除，这里只保留兜底 */
 $id('codexPetPick')?.addEventListener('click', () => toast(t('s48_off'), 'warn'));
 $id('codexPetFile')?.addEventListener('change', e => { e.target.value = ''; toast(t('s48_off'), 'warn'); });
-/* FR-PET-009：自动裁剪规范（见 docs/自动裁剪规范.md）
+/* -009：自动裁剪规范（见 docs/自动裁剪规范.md）
    所有阈值集中在此，规范文档与本表一一对应；改动必须同步文档与验收用例。 */
 const PET_CROP = {
   // 输入闸门
@@ -2140,7 +2185,7 @@ function petImageSplitEight(f) {
 /* ============ 智能去除背景（可选步骤，纯前端路径 A） ============
    见 docs/方案：将极简图片背景去除工具合并到 DeskPet.md。
    处理链：选择图片 → 双栏预览 / 调参 → 应用结果并导入八态单图（4×2）或导出透明 PNG。
-   算法位于 background-remover.js，本段只负责文件、画布与参数联动。 */
+   算法位于 background-remover.js，本段只负责文件、画布与细项联动。 */
 const BG_REMOVE = Object.freeze({ maxSide: 1600, tolerance: 32, feather: 2, edgeSample: 12 });
 let bgState = null, bgTimer = null, bgJob = 0;
 
@@ -2330,7 +2375,7 @@ $id('taskbarChk').addEventListener('change', e => {
   saveState();
   invoke('set_pet_taskbar', { show: e.target.checked }).catch(err => toast('切换失败：' + err, 'err'));
 });
-// FR-PET-010：低帧率模式由宠物窗口根据状态应用（工作 / 睡眠时 30fps）
+// -010：低帧率模式由宠物窗口根据状态应用（工作 / 睡眠时 30帧）
 $id('lowFpsChk').addEventListener('change', e => {
   S.settings.lowFps = e.target.checked;
   saveState();
@@ -2350,7 +2395,7 @@ function saveWalkSettings() {
 }
 ['walkEnabled', 'focusModeChk', 'walkFreqSel', 'walkDistSel', 'walkIdleSec']
   .forEach(k => $id(k).addEventListener('change', saveWalkSettings));
-// FR-VOI-001：TTS 设置
+// -001：朗读 设置
 $id('voiceChk').addEventListener('change', e => {
   S.settings.voice = e.target.checked;
   saveState();
@@ -2391,7 +2436,7 @@ $id('bubbleW').addEventListener('input', e => {
 });
 $id('idleClose').addEventListener('change', e => { S.settings.bubbleIdleClose = clampNum(e.target.value, 15, 300, 60); saveState(); });
 $id('chatterSel').addEventListener('change', e => { S.settings.chatter = e.target.value; saveState(); });
-/* P-07：情境陪伴默认关闭；三个开关即时保存，关闭总开关即停止后端情境搭话。 */
+/* ：情境陪伴默认关闭；三个开关即时保存，关闭总开关即停止后端情境搭话。 */
 function saveContextSettings() {
   const ctx = S.settings.context || (S.settings.context = { enabled: false, time: true, idle: true });
   ctx.enabled = $id('ctxEnabled').checked;
@@ -2472,6 +2517,7 @@ function renderRemList() {
 }
 
 /* ============ 记忆 ============ */
+/* 记忆页只做叙事化呈现：宠物主动记录，用户不必手动添加或维护标签。 */
 function renderMemTab() {
   const box = $id('memList');
   box.innerHTML = '';
@@ -2485,40 +2531,25 @@ function renderMemTab() {
   S.memories.forEach(m => {
     const row = el('div', 'row-item');
     const main = el('div', 'ri-main');
-    const inp = el('input', 'ri-edit');
-    inp.value = m.content;
-    inp.onchange = () => { m.content = inp.value.trim() || m.content; saveState(); toast('记忆已更新', 'ok'); };
-    main.appendChild(inp);
-    const tagsInp = el('input', 'ri-edit');
-    tagsInp.style.marginTop = '4px';
-    tagsInp.placeholder = '标签（逗号分隔，用于人格偏好注入）';
-    tagsInp.value = (Array.isArray(m.tags) ? m.tags : []).join(', ');
-    tagsInp.onchange = () => {
-      m.tags = tagsInp.value.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean).slice(0, 6);
-      saveState();
-      toast('记忆标签已更新', 'ok');
-    };
-    main.appendChild(tagsInp);
+    const line = el('div', '', esc(m.content));
+    line.style.fontSize = 'var(--fs)';
+    main.appendChild(line);
     main.appendChild(el('div', 'ri-sub', fmtDT(m.ts)));
     row.appendChild(main);
     const btns = el('div', 'ri-btns');
     const del = el('button', '', '✕');
-    del.onclick = () => { S.memories = S.memories.filter(x => x.id !== m.id); saveState(); renderMemTab(); };
+    del.title = t('mem.forget');
+    del.onclick = () => {
+      S.memories = S.memories.filter(x => x.id !== m.id);
+      saveState(); renderMemTab();
+      toast(t('mem.forgot'), 'ok');
+    };
     btns.appendChild(del);
     row.appendChild(btns);
     box.appendChild(row);
   });
 }
-$id('memAddBtn').addEventListener('click', () => {
-  const v = $id('memAddInput').value.trim();
-  if (!v) { toast('请输入记忆内容', 'warn'); return; }
-  S.memories.push({ id: uid('mem'), content: v, tags: inferMemoryTags(v), ts: Date.now() });
-  $id('memAddInput').value = '';
-  saveState(); renderMemTab();
-  toast('已添加记忆', 'ok');
-});
-$id('memAddInput').addEventListener('keydown', e => { if (e.key === 'Enter') $id('memAddBtn').click(); });
-// FR-MEM-003：摘要阈值（轮）。实际压缩在气泡发送前由主进程完成。
+// 摘要阈值（轮）。实际压缩在气泡发送前由后台完成。
 $id('summaryThreshold').addEventListener('change', e => {
   S.settings.summaryThreshold = Math.round(clampNum(e.target.value, 4, 100, 24));
   e.target.value = S.settings.summaryThreshold;
@@ -2527,7 +2558,7 @@ $id('summaryThreshold').addEventListener('change', e => {
 });
 
 /* ============ 隐私 ============ */
-// FR-TOOL-003：工具授权可视化撤销（AC-012）。值：ask / allow / deny
+// -003：工具授权可视化撤销。值：ask / allow / deny
 const TOOL_META = [
   ['create_reminder', 'd.tCreate', 'd.tCreateD'],
   ['read_clipboard', 'd.tClip', 'd.tClipD'],
@@ -2552,7 +2583,7 @@ function renderToolAuth() {
       const o = el('option', '', t(k)); o.value = v; if (v === cur) o.selected = true; sel.appendChild(o);
     });
     sel.onchange = async () => {
-      // P-08：由主进程写入授权与历史，前端再用返回值同步本地快照，避免全量保存覆盖历史。
+      // ：由后台写入授权与历史，前端再用返回值同步本地快照，避免全量保存覆盖历史。
       try {
         const snap = await invoke('tool_auth_set', { name, value: sel.value });
         ts.auth = snap.auth || ts.auth;
@@ -2633,14 +2664,14 @@ $id('toolEnabled').addEventListener('change', e => {
 });
 $id('wlAddBtn').addEventListener('click', () => {
   const v = $id('wlAdd').value.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
-  if (!v || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) { toast('请输入合法域名，如 example.com', 'warn'); return; }
+  if (!v || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(v)) { toast('请输入合法地址，如 example.com', 'warn'); return; }
   const ts = S.settings.toolSettings;
   ts.openWhitelist = ts.openWhitelist || [];
-  if (ts.openWhitelist.includes(v)) { toast('该域名已在白名单中', 'warn'); return; }
+  if (ts.openWhitelist.includes(v)) { toast('该地址已在允许清单中', 'warn'); return; }
   ts.openWhitelist.push(v);
   $id('wlAdd').value = '';
   saveState(); renderToolAuth();
-  toast('已加入白名单：' + v, 'ok');
+  toast('已加入允许清单：' + v, 'ok');
 });
 async function renderPrivacyTab() {
   const box = $id('privacyInfo');
@@ -2662,7 +2693,7 @@ async function renderPrivacyTab() {
 }
 
 /* ============ 会话与数据 ============ */
-/* FR-DAT-006：会话重命名、批量选择与批量删除。 */
+/* -006：会话重命名、批量选择与批量删除。 */
 let sessBatchMode = false;
 const sessSelected = new Set();
 
@@ -2709,7 +2740,7 @@ function renderSessList() {
     }
     const main = el('div', 'ri-main');
     main.innerHTML = '<div class="ri-title">' + esc(s.title || t('d.untitled')) + (s.id === S.currentSessionId ? ' <span class="pv-star">' + t('d.current') + '</span>' : '') + '</div>' +
-      '<div class="ri-sub">' + (pers ? pers.avatar + ' ' + esc(pers.name) : '人格已删除') + ' · ' + (s.msgs.length === 1 ? t('d.msg1') : t('d.msgs', { n: s.msgs.length })) + ' · ' + fmtDT(s.updatedAt) + '</div>';
+      '<div class="ri-sub">' + (pers ? pers.avatar + ' ' + esc(pers.name) : '性格已删除') + ' · ' + (s.msgs.length === 1 ? t('d.msg1') : t('d.msgs', { n: s.msgs.length })) + ' · ' + fmtDT(s.updatedAt) + '</div>';
     row.appendChild(main);
     const btns = el('div', 'ri-btns');
     if (!sessBatchMode) {
@@ -2792,7 +2823,7 @@ $id('expAllMd').addEventListener('click', async () => {
 });
 $id('expConfig').addEventListener('click', async () => {
   const data = {
-    _note: '桌面 AI 宠物配置导出（不含 API Key，导入后需重新填写密钥）',
+    _note: '桌面 AI 宠物配置导出（不含 口令，导入后需重新填写口令）',
     providers: S.providers.map(p => { const c = clone(p); c.apiKey = ''; return c; }),
     personas: clone(S.personas),
     settings: clone(S.settings),
@@ -2801,7 +2832,7 @@ $id('expConfig').addEventListener('click', async () => {
   };
   try {
     const path = await invoke('export_text', { filename: '桌面AI宠物-配置.json', content: JSON.stringify(data, null, 2) });
-    toast('已导出配置（不含密钥）：' + path, 'ok');
+    toast('已导出配置（不含口令）：' + path, 'ok');
   } catch (e) { toast('导出失败：' + e, 'err'); }
 });
 $id('impConfigBtn').addEventListener('click', () => $id('impConfigFile').click());
@@ -2813,7 +2844,7 @@ $id('impConfigFile').addEventListener('change', e => {
     try {
       const j = JSON.parse(rd.result);
       let n = 0;
-      // 供应商 / 人格重新分配 ID，并重映射引用，避免与现有数据冲突（SRS 4.1）
+      // 供应商 / 性格重新分配 ID，并重映射引用，避免与现有数据冲突（SRS 4.1）
       const provMap = {};
       (j.providers || []).forEach(p => {
         if (!p.name || !p.type) return;
@@ -2838,7 +2869,7 @@ $id('impConfigFile').addEventListener('change', e => {
       (j.memories || []).forEach(m => {
         if (m.content) { S.memories.push(Object.assign({}, m, { id: uid('mem') })); n++; }
       });
-      // 提醒必须经主进程命令写入（state_save 会保留主进程权威提醒列表）
+      // 提醒必须经后台命令写入（state_save 会保留后台权威提醒列表）
       const importedReminders = [];
       (j.reminders || []).forEach(r => {
         if (!r || !r.content || !r.due) return;
@@ -2897,14 +2928,14 @@ $id('impConfigFile').addEventListener('change', e => {
       await invoke('set_pet_taskbar', { show: !!S.settings.showInTaskbar });
       await invoke('set_pet_always_on_top', { on: S.settings.alwaysOnTop !== false });
       renderAll();
-      toast('已导入 ' + n + ' 条配置（密钥需重新填写）', 'ok');
+      toast('已导入 ' + n + ' 条配置（口令需重新填写）', 'ok');
     } catch (err) { toast('导入失败：' + err.message, 'err'); }
     e.target.value = '';
   };
   rd.readAsText(f);
 });
 
-/* FR-DAT-005：本地备份与恢复。列表只读 index.json 元数据，不加载备份正文。 */
+/* -005：本地备份与恢复。列表只读 index.json 元数据，不加载备份正文。 */
 let backupCache = { items: [], dir: '' };
 function renderBackupList() {
   const box = $id('bkList');
@@ -2978,7 +3009,7 @@ $id('bkReveal').addEventListener('click', async () => {
   try { await invoke('reveal_file', { path: backupCache.dir }); } catch (e) { toast(String(e), 'err'); }
 });
 $id('clrSessions').addEventListener('click', () => {
-  if (!confirm('清除全部 ' + S.sessions.length + ' 个会话及其消息？\n不影响记忆、供应商配置与人格。')) return;
+  if (!confirm('清除全部 ' + S.sessions.length + ' 个会话及其消息？\n不影响记忆、供应商配置与性格。')) return;
   S.sessions = []; S.currentSessionId = null;
   saveState(); renderSessList();
   toast('会话已清空', 'ok');
@@ -2990,7 +3021,7 @@ $id('clrMemories').addEventListener('click', () => {
   toast('记忆已清空', 'ok');
 });
 $id('clrAll').addEventListener('click', () => {
-  if (!confirm('重置全部数据？\n将清除：全部会话与消息、长期记忆、提醒、供应商配置（含密钥）、人格、宠物位置与所有设置，并恢复初始演示状态。\n该操作不可撤销。')) return;
+  if (!confirm('重置全部数据？\n将清除：全部会话与消息、长期记忆、提醒、供应商配置（含口令）、性格、宠物位置与所有设置，并恢复初始演示状态。\n该操作不可撤销。')) return;
   invoke('reset_data');
   toast('已重置全部数据', 'ok');
 });
@@ -3004,7 +3035,7 @@ async function renderAbout() {
   $id('updateAuto').checked = S.settings.updateAuto === true;
   $id('reminderSound').checked = S.settings.reminderSound !== false;
   try { $id('statsLine').textContent = t('d.stats', { s: S.sessions.length, m: S.memories.length, r: S.reminders.length }); } catch (e) { }
-  // FR-SYS-004：启动后首次打开「关于」时静默检查一次（可关闭），只提示不安装
+  // -004：启动后首次打开「关于」时静默检查一次（可关闭），只提示不安装
   if (S.settings.updateAuto === true && S.settings.updateUrl && !window.__updateChecked) {
     window.__updateChecked = true;
     checkUpdate(true);
@@ -3022,7 +3053,7 @@ document.querySelectorAll('input[name=langSel]').forEach(r => r.addEventListener
 $id('updateUrl').addEventListener('change', e => { S.settings.updateUrl = e.target.value.trim(); saveState(); });
 $id('updateAuto').addEventListener('change', e => { S.settings.updateAuto = e.target.checked; saveState(); });
 $id('updateCheck').addEventListener('click', () => checkUpdate(false, true));
-/* P-09：诊断包只在用户点击时生成；生成后不自动上传，由用户决定是否分享。 */
+/* ：诊断包只在用户点击时生成；生成后不自动上传，由用户决定是否分享。 */
 $id('diagExport').addEventListener('click', async () => {
   const line = $id('diagLine');
   line.textContent = t('diag.generating');
@@ -3053,7 +3084,7 @@ async function checkUpdate(silent, manual) {
       if (!silent) toast(t('up.toastLatest'), 'ok');
       return;
     }
-    // NFR-SEC-004：没有完整 SHA-256 / Ed25519 校验信息时不提供下载入口
+    // -004：没有完整 SHA-256 / Ed25519 校验信息时不提供下载入口
     const dlBlock = !r.url
       ? esc(t('up.noUrl'))
       : (r.verifiable
@@ -3087,10 +3118,12 @@ tListen('state-changed', async ev => {
   // 本地尚有未落盘的设置修改：忽略后端广播，避免把刚改的值回滚
   if (savePending) return;
   await loadState();
+  await refreshWarm();
   renderAll();
 });
 tListen('state-reset', async () => {
   await loadState();
+  await refreshWarm();
   editProvId = null; editPersId = null;
   renderAll();
 });
@@ -3099,16 +3132,22 @@ tListen('lang-changed', async () => {
   applyI18n();
   renderAll();
 });
+tListen('warm-unlocked', async () => {
+  await refreshWarm();
+  applyWarmGates();
+});
 tListen('settings-shown', async () => {
   await loadState();
+  await refreshWarm();
   renderAll();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') curWin.hide(); });
 
 (async function init() {
   await loadState();
+  await refreshWarm();
   applyI18n();
-
+  switchTab('pet');
   renderAll();
 })();
 </script>

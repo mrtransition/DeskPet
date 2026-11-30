@@ -20,6 +20,7 @@
   const DISTANCE = { short: 80, medium: 140, long: 200 };
 
   const num = (v, dft) => (typeof v === 'number' && Number.isFinite(v) ? v : dft);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   function plan(info, cfg, rand) {
     const random = typeof rand === 'function' ? rand : Math.random;
@@ -29,6 +30,10 @@
     const maxX = Math.max(minX, num(src.maxX, minX));
     const x = Math.min(maxX, Math.max(minX, num(src.x, minX)));
     const cfgObj = cfg || {};
+    // 性能预算集中在设置数据层；缺省仍沿用设计建议值（200ms / 3px）。
+    const perf = cfgObj.performance || {};
+    const tickMs = Math.round(clamp(num(perf.tickMs, TICK_MS), 200, 400));
+    const wantStep = clamp(num(perf.stepPx, STEP_CSS), 2, 4);
     const distance = DISTANCE[cfgObj.distance] || DISTANCE.medium;
     const edge = EDGE_CSS * dpi;
     const margin = MARGIN_CSS * dpi;
@@ -44,13 +49,13 @@
     const distCss = Math.max(1, Math.min(wantCss, (avail - margin) / dpi));
     const budgetMs = Math.min(15000, Math.max(8000, (distCss / 15) * 1000));
     // 先按 3px/步估算，再压到预算能容纳的步数内；向上取整的误差由步长吸收
-    const maxTicks = Math.max(8, Math.floor(budgetMs / TICK_MS));
-    const ticks = Math.max(8, Math.min(Math.ceil(distCss / STEP_CSS), maxTicks));
+    const maxTicks = Math.max(8, Math.floor(budgetMs / tickMs));
+    const ticks = Math.max(8, Math.min(Math.ceil(distCss / wantStep), maxTicks));
     const stepCss = distCss / ticks;
 
     return {
       dpi, minX, maxX, edge, margin,
-      dir, ticks, stepCss, distCss, budgetMs, tickMs: TICK_MS,
+      dir, ticks, stepCss, distCss, budgetMs, tickMs,
     };
   }
 

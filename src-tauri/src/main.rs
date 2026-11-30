@@ -66,7 +66,7 @@ const DEFAULT_STATE: &str = r##"{
   "personas": [
     {"id":"ps-1","name":"贴心小助手","avatar":"🐱","skin":"blue","providerId":"p-demo",
      "systemPrompt":"你是桌面宠物「团子」，性格温柔贴心，说话简短可爱，回复控制在 120 字内。用户的消息可能包含工作问题或日常闲聊，请友好回应。",
-     "greeting":"你好呀～我是团子 🐱 直接在下面输入框和我聊天吧。也可以试试：对我说「记住：我喜欢蓝色」，或者「25 分钟后提醒我喝水」。",
+     "greeting":"你好呀～我是团子 🐱 想说话就点我，我会安静陪着你。",
      "animation":{"enter":"happy","remember":"happy","context":"talk"},
      "memoryTags":["生活","偏好","健康"],
      "quickActions":[
@@ -117,7 +117,42 @@ const DEFAULT_STATE: &str = r##"{
     "toolSettings": {"enabled": true, "auth": {"get_weather": "deny", "web_search": "deny"}, "grants": [], "openWhitelist": ["github.com", "www.github.com", "developer.mozilla.org", "www.bing.com", "www.baidu.com", "wikipedia.org"]},
     "lastPersonaId": "ps-1", "lastProviderId": null, "mockPinned": false
   },
-  "stats": {"requests": 0, "tokensIn": 0, "tokensOut": 0}
+  "stats": {"requests": 0, "tokensIn": 0, "tokensOut": 0},
+  "warm": {
+    "profile": {"days": [], "interactions": 0, "lastActiveAt": 0},
+    "thresholds": {"memory": 6, "walk": 10, "tools": 14, "chatter": 18},
+    "phrases": {
+      "thinking": "我在想呀…",
+      "tool": "我帮你看看～",
+      "toolAsk": "我想借一下你的日历，这样提醒时就能陪你啦，好吗？",
+      "memory": "我想想你说过…",
+      "memorySaved": "我记下啦：",
+      "reminderPrefix": "我来提醒你啦：",
+      "error": "我有点走神了，再说一次好吗？",
+      "offline": "我暂时没听清，先陪你在这儿待一会儿吧。",
+      "water": "我有点渴了，你要不要也来一口？",
+      "sit": "我坐久啦，想陪你起来伸个懒腰～",
+      "chatter": ["我有点想喝水了，你手边也有一杯吗？", "我陪你眨眨眼，休息一下好不好？", "我想伸个懒腰，你要不要一起？", "有点无聊…你愿意和我说说话吗？", "我看看远处就好，不吵你。"],
+      "privacy": "你说的话只在这个小房间里，我不会拿去到处说。",
+      "welcomeBack": "我睡了好久，醒啦。"
+    },
+    "phrasesEn": {
+      "thinking": "Let me think…",
+      "tool": "Let me take a look～",
+      "toolAsk": "I'd like to peek at your calendar so I can remind you — is that okay?",
+      "memory": "Let me think about what you said…",
+      "memorySaved": "Noted:",
+      "reminderPrefix": "A little reminder from me:",
+      "error": "I got a bit distracted, could you say that again?",
+      "offline": "I didn't quite catch that; I'll just stay here with you for now.",
+      "water": "I'm a little thirsty — want some water too?",
+      "sit": "I've been sitting a while, let's stretch together～",
+      "chatter": ["I could use some water — is there a glass nearby?", "Let's blink together and rest our eyes a moment, okay?", "I want to stretch — care to join me?", "A little bored… would you like to chat with me?", "I'll just look into the distance quietly, no rush."],
+      "privacy": "What you say stays in this little room; I won't carry it around.",
+      "welcomeBack": "I slept for ages — I'm awake now."
+    },
+    "performance": {"tickMs": 200, "stepPx": 3, "walkFps": 10, "idleCpu": 2, "walkCpu": 5}
+  }
 }"##;
 
 // ================= 应用上下文 =================
@@ -139,6 +174,8 @@ struct AppCtx {
     // 按授权 id 索引：并发工具调用（多窗口/连续调用）不会互相覆盖等待槽
     tool_wait: Mutex<std::collections::HashMap<String, ToolWait>>,
     clipboard_last: Mutex<String>,
+    // 拒绝过的轻提醒当天不再出现；只存内存，不写「失败」或用户档案。
+    dismissed_hints: Mutex<std::collections::HashSet<String>>,
     http: reqwest::Client,
     // NFR-PERF-004：导入皮肤的图片 / 音效（按 `skins/<id>.json` 引用缓存）
     skin_assets: Mutex<SkinAssets>,
@@ -810,6 +847,110 @@ fn local_minutes() -> i64 {
     (secs % 86400) / 60
 }
 
+// 暖科技：只记录「来过哪些天」，不记录连续登录，不存在断签惩罚。
+fn local_day_key() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0) + 8 * 3600;
+    let (y, m, d) = days_to_ymd(secs / 86400);
+    format!("{:04}-{:02}-{:02}", y, m, d)
+}
+
+fn count_user_messages(st: &Value) -> usize {
+    st["sessions"].as_array().map(|sessions| {
+        sessions.iter().map(|s| {
+            s["msgs"].as_array().map(|msgs| {
+                msgs.iter().filter(|m| m["role"].as_str() == Some("user")).count()
+            }).unwrap_or(0)
+        }).sum()
+    }).unwrap_or(0)
+}
+
+// 解锁只看「使用天数 + 对话次数 + 互动深度」的综合分，不设打卡门槛。
+// 用户一周不来只是分数停住，不会倒退，也不会收到任何功能通知。
+fn warm_unlocks(st: &Value) -> Value {
+    let days = st["warm"]["profile"]["days"].as_array().map(|a| a.len()).unwrap_or(0);
+    let requests = st["stats"]["requests"].as_u64().unwrap_or(0) as usize;
+    let user_msgs = count_user_messages(st);
+    let chats = requests.max(user_msgs);
+    let depth = st["warm"]["profile"]["interactions"].as_u64().unwrap_or(0) as usize;
+    let memories = st["memories"].as_array().map(|a| a.len()).unwrap_or(0);
+    let score = days * 3 + chats.min(120) / 3 + depth.min(240) / 5 + memories.min(30);
+    let th = |key: &str, dft: usize| -> usize {
+        st["warm"]["thresholds"][key].as_u64().map(|v| v as usize).unwrap_or(dft)
+    };
+    let result = |key: &str, dft: usize| score >= th(key, dft);
+    json!({
+        "score": score,
+        "days": days,
+        "lastActiveAt": st["warm"]["profile"]["lastActiveAt"].as_i64().unwrap_or(0),
+        "chats": chats,
+        "depth": depth,
+        "memories": memories,
+        "thresholds": {
+            "memory": th("memory", 6),
+            "walk": th("walk", 10),
+            "tools": th("tools", 14),
+            "chatter": th("chatter", 18)
+        },
+        "unlocked": {
+            "memory": result("memory", 6),
+            "walk": result("walk", 10),
+            "tools": result("tools", 14),
+            "chatter": result("chatter", 18)
+        }
+    })
+}
+
+fn warm_unlocked(st: &Value, key: &str) -> bool {
+    warm_unlocks(st)["unlocked"][key].as_bool().unwrap_or(false)
+}
+
+// 暖科技文案集中在 state.warm.phrases / phrasesEn；按界面语言取，缺省回退中文配置。
+fn warm_lang_en(st: &Value) -> bool {
+    st["settings"]["lang"].as_str() == Some("en")
+}
+
+fn warm_phrase(st: &Value, key: &str, fallback: &str) -> String {
+    let p = if warm_lang_en(st) {
+        &st["warm"]["phrasesEn"]
+    } else {
+        &st["warm"]["phrases"]
+    };
+    p[key]
+        .as_str()
+        .or_else(|| st["warm"]["phrases"][key].as_str())
+        .unwrap_or(fallback)
+        .to_string()
+}
+
+fn warm_lines(st: &Value, key: &str, fallback: &[&str]) -> Vec<String> {
+    let p = if warm_lang_en(st) {
+        &st["warm"]["phrasesEn"]
+    } else {
+        &st["warm"]["phrases"]
+    };
+    let arr = if p[key].is_array() {
+        &p[key]
+    } else {
+        &st["warm"]["phrases"][key]
+    };
+    let v: Vec<String> = arr
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if v.is_empty() {
+        fallback.iter().map(|s| s.to_string()).collect()
+    } else {
+        v
+    }
+}
+
 fn parse_hhmm(s: &str) -> Option<i64> {
     let t = s.trim();
     if t.is_empty() {
@@ -1239,7 +1380,7 @@ fn ensure_pet_on_screen(app: &AppHandle) {
 }
 
 fn rebuild_tray(app: &AppHandle) {
-    let (dnd, ct, pet_visible, walk_on, focus_on) = {
+    let (dnd, ct, pet_visible, walk_on, focus_on, walk_unlocked) = {
         let ctx = app.state::<AppCtx>();
         let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
         let dnd = st["settings"]["dnd"].as_bool().unwrap_or(false);
@@ -1247,73 +1388,55 @@ fn rebuild_tray(app: &AppHandle) {
         let pv = *ctx.pet_visible.lock().unwrap_or_else(|e| e.into_inner());
         let walk_on = st["settings"]["walk"]["enabled"].as_bool().unwrap_or(false);
         let focus_on = st["settings"]["focusMode"].as_bool().unwrap_or(false);
-        (dnd, ct, pv, walk_on, focus_on)
+        let walk_unlocked = warm_unlocked(&st, "walk");
+        (dnd, ct, pv, walk_on, focus_on, walk_unlocked)
     };
     let autostart = use_autostart(app, |m| m.is_enabled().unwrap_or(false));
-    let menu = Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, "open_chat", "打开对话（Ctrl+Shift+Space）", true, None::<&str>).unwrap(),
-            &MenuItem::with_id(app, "new_session", "新会话", true, None::<&str>).unwrap(),
-            &PredefinedMenuItem::separator(app).unwrap(),
-            &MenuItem::with_id(
-                app,
-                "toggle_pet",
-                if pet_visible { "隐藏宠物" } else { "显示宠物" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &MenuItem::with_id(app, "settings", "设置（Ctrl+,）", true, None::<&str>).unwrap(),
-            &PredefinedMenuItem::separator(app).unwrap(),
-            &MenuItem::with_id(
-                app,
-                "dnd",
-                if dnd { "✓ 免打扰（睡眠）" } else { "免打扰（睡眠）" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &MenuItem::with_id(
-                app,
-                "ct",
-                if ct { "✓ 点击穿透" } else { "点击穿透" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &MenuItem::with_id(
-                app,
-                "walk",
-                if walk_on { "✓ 桌面散步" } else { "桌面散步" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &MenuItem::with_id(
-                app,
-                "focus",
-                if focus_on { "✓ 专注模式（暂停散步）" } else { "专注模式（暂停散步）" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &MenuItem::with_id(
-                app,
-                "autostart",
-                if autostart { "✓ 开机自启" } else { "开机自启" },
-                true,
-                None::<&str>,
-            )
-            .unwrap(),
-            &PredefinedMenuItem::separator(app).unwrap(),
-            &MenuItem::with_id(app, "reset_pos", "复位宠物位置", true, None::<&str>).unwrap(),
-            &MenuItem::with_id(app, "reset_data", "重置全部数据…", true, None::<&str>).unwrap(),
-            &PredefinedMenuItem::separator(app).unwrap(),
-            &MenuItem::with_id(app, "quit", "退出", true, None::<&str>).unwrap(),
-        ],
-    )
-    .unwrap();
+    let menu = Menu::new(app).unwrap();
+    let add = |item: MenuItem<tauri::Wry>| { let _ = menu.append(&item); };
+    add(MenuItem::with_id(app, "open_chat", "打开对话（Ctrl+Shift+Space）", true, None::<&str>).unwrap());
+    add(MenuItem::with_id(app, "new_session", "新会话", true, None::<&str>).unwrap());
+    let _ = menu.append(&PredefinedMenuItem::separator(app).unwrap());
+    add(MenuItem::with_id(
+        app, "toggle_pet",
+        if pet_visible { "隐藏宠物" } else { "显示宠物" },
+        true, None::<&str>,
+    ).unwrap());
+    add(MenuItem::with_id(app, "settings", "设置（Ctrl+,）", true, None::<&str>).unwrap());
+    let _ = menu.append(&PredefinedMenuItem::separator(app).unwrap());
+    add(MenuItem::with_id(
+        app, "dnd",
+        if dnd { "✓ 免打扰（睡眠）" } else { "免打扰（睡眠）" },
+        true, None::<&str>,
+    ).unwrap());
+    add(MenuItem::with_id(
+        app, "ct",
+        if ct { "✓ 点击穿透" } else { "点击穿透" },
+        true, None::<&str>,
+    ).unwrap());
+    // 散步是渐进解锁能力：新用户的托盘里不会出现这个入口。
+    if walk_unlocked {
+        add(MenuItem::with_id(
+            app, "walk",
+            if walk_on { "✓ 桌面散步" } else { "桌面散步" },
+            true, None::<&str>,
+        ).unwrap());
+    }
+    add(MenuItem::with_id(
+        app, "focus",
+        if focus_on { "✓ 专注模式（暂停散步）" } else { "专注模式（暂停散步）" },
+        true, None::<&str>,
+    ).unwrap());
+    add(MenuItem::with_id(
+        app, "autostart",
+        if autostart { "✓ 开机自启" } else { "开机自启" },
+        true, None::<&str>,
+    ).unwrap());
+    let _ = menu.append(&PredefinedMenuItem::separator(app).unwrap());
+    add(MenuItem::with_id(app, "reset_pos", "复位宠物位置", true, None::<&str>).unwrap());
+    add(MenuItem::with_id(app, "reset_data", "重置全部数据…", true, None::<&str>).unwrap());
+    let _ = menu.append(&PredefinedMenuItem::separator(app).unwrap());
+    add(MenuItem::with_id(app, "quit", "退出", true, None::<&str>).unwrap());
     if let Some(tray) = app.tray_by_id("deskpet-tray") {
         let _ = tray.set_menu(Some(menu));
     }
@@ -1560,6 +1683,19 @@ fn push_notice(app: &AppHandle, notice: Value) {
         .push(notice);
 }
 
+// 「先不用」只压住当天这一类轻提醒：不写盘、不计数、不次日追责。
+fn hint_dismissed(ctx: &AppCtx, kind: &str) -> bool {
+    ctx.dismissed_hints.lock().unwrap_or_else(|e| e.into_inner())
+        .contains(&format!("{}@{}", kind, local_day_key()))
+}
+
+#[tauri::command]
+fn hint_dismiss(ctx: tauri::State<AppCtx>, kind: String) -> Result<(), String> {
+    ctx.dismissed_hints.lock().unwrap_or_else(|e| e.into_inner())
+        .insert(format!("{}@{}", kind, local_day_key()));
+    Ok(())
+}
+
 fn tick_chatter(app: &AppHandle, chatter_at: &mut std::time::Instant) {
     if std::time::Instant::now() < *chatter_at {
         return;
@@ -1569,7 +1705,7 @@ fn tick_chatter(app: &AppHandle, chatter_at: &mut std::time::Instant) {
     let plan = {
         let ctx = app.state::<AppCtx>();
         let st = state_lock(&ctx);
-        if dnd_active(&st) || !chatter_in_window(&st) {
+        if dnd_active(&st) || !chatter_in_window(&st) || !warm_unlocked(&st, "chatter") {
             return;
         }
         let chatter = match st["settings"]["chatter"].as_str() {
@@ -1597,6 +1733,9 @@ fn tick_chatter(app: &AppHandle, chatter_at: &mut std::time::Instant) {
         return;
     };
     *chatter_at = std::time::Instant::now() + Duration::from_secs(interval as u64);
+    if hint_dismissed(&app.state::<AppCtx>(), if mode == "chatter" { "chatter" } else { "context" }) {
+        return;
+    }
     if bubble_visible(app) {
         return;
     }
@@ -1607,11 +1746,18 @@ fn tick_chatter(app: &AppHandle, chatter_at: &mut std::time::Instant) {
     if nano % 100 < 35 {
         return; // 35% 概率跳过，避免打扰感过强
     }
+    let en = {
+        let ctx = app.state::<AppCtx>();
+        let st = state_lock(&ctx);
+        warm_lang_en(&st)
+    };
     if mode == "context" {
         let mins = local_minutes();
         let period = context_period(mins);
         let text = if use_time {
-            context_line(period)
+            context_line(period, en)
+        } else if en {
+            "Busy? Just say the word and I'll keep you company～"
         } else {
             "在忙吗？需要我陪着就说一声～"
         };
@@ -1630,15 +1776,13 @@ fn tick_chatter(app: &AppHandle, chatter_at: &mut std::time::Instant) {
             }),
         );
     } else {
-        let lines = [
-            "要不要喝口水休息一下？",
-            "盯屏幕太久啦，眨眨眼睛吧～",
-            "起来活动活动？我帮你看着桌面。",
-            "有点无聊…点我聊聊天嘛。",
-            "记得抬头看看远处，放松一下眼睛哦。",
-        ];
-        let text = lines[(nano as usize) % lines.len()];
-        let _ = app.emit_to("pet", "chatter", json!({"text": text}));
+        let lines: Vec<String> = {
+            let ctx = app.state::<AppCtx>();
+            let st = state_lock(&ctx);
+            warm_lines(&st, "chatter", &["我有点想喝水了，你手边也有一杯吗？"])
+        };
+        let text = lines[(nano as usize) % lines.len()].clone();
+        let _ = app.emit_to("pet", "chatter", json!({"text": text, "kind": "chatter"}));
     }
     let _ = app.emit_to("pet", "reminder-fx", json!({"kind": "happy"}));
 }
@@ -1661,14 +1805,20 @@ fn context_period(minutes: i64) -> &'static str {
     }
 }
 
-fn context_line(period: &str) -> &'static str {
-    match period {
-        "morning" => "早上好，今天想先做哪一件小事？",
-        "forenoon" => "上午节奏正好，要不要先啃掉最要紧的那块？",
-        "noon" => "到饭点啦，先吃点东西再继续吧。",
-        "afternoon" => "下午容易犯困，起来走两步、喝口水？",
-        "evening" => "忙了一天，晚上留一点时间给自己吧。",
-        _ => "夜深了，如果还在忙，记得早点休息。",
+fn context_line(period: &str, en: bool) -> &'static str {
+    match (period, en) {
+        ("morning", false) => "我醒啦，想陪你从一件小事开始。",
+        ("forenoon", false) => "我在这儿陪着你，先做最要紧的那件好不好？",
+        ("noon", false) => "我有点饿了，你也要记得吃点东西呀。",
+        ("afternoon", false) => "我有点犯困，想陪你起来走两步。",
+        ("evening", false) => "我想把今天轻轻放一放，陪你歇会儿。",
+        (_, false) => "我有点困了，你还在忙的话，我就安静陪着。",
+        ("morning", true) => "I'm awake — let's start with one small thing.",
+        ("forenoon", true) => "I'm right here; shall we do the most important bit first?",
+        ("noon", true) => "I'm a little hungry — remember to eat something too.",
+        ("afternoon", true) => "I'm getting sleepy, let's get up and walk a little.",
+        ("evening", true) => "Let's put today down gently and rest a while.",
+        (_, true) => "I'm sleepy; if you're still busy I'll just keep you company quietly.",
     }
 }
 
@@ -1678,6 +1828,9 @@ fn tick_health(app: &AppHandle, at: &mut HealthTimer) {
     let now = std::time::Instant::now();
     let (sit_min, water_min, enabled) = {
         let ctx = app.state::<AppCtx>();
+        if hint_dismissed(&ctx, "health") {
+            return;
+        }
         let st = state_lock(&ctx);
         if dnd_active(&st) {
             return;
@@ -1697,20 +1850,24 @@ fn tick_health(app: &AppHandle, at: &mut HealthTimer) {
         *at = HealthTimer { sit: now, water: now, ..*at };
         return;
     }
-    let mut fire: Option<&str> = None;
+    let mut fire: Option<String> = None;
+    let sit_line;
+    let water_line;
+    {
+        let ctx = app.state::<AppCtx>();
+        let st = state_lock(&ctx);
+        sit_line = warm_phrase(&st, "sit", "我坐久啦，想陪你起来伸个懒腰～");
+        water_line = warm_phrase(&st, "water", "我有点渴了，你要不要也来一口？");
+    }
     if sit_min >= 5 && now.duration_since(at.sit).as_secs() >= sit_min * 60 {
         at.sit = now;
-        fire = Some(if at.sit_water_next {
-            "站起来走两步，顺便接杯水吧～"
-        } else {
-            "已经坐了一小时啦，起来活动一下肩膀和腰吧。"
-        });
+        fire = Some(sit_line.clone());
         at.sit_water_next = !at.sit_water_next;
     }
     if water_min >= 5 && now.duration_since(at.water).as_secs() >= water_min * 60 {
         at.water = now;
         if fire.is_none() {
-            fire = Some("该喝水啦，一口气喝半杯再继续～");
+            fire = Some(water_line.clone());
         }
     }
     if let Some(text) = fire {
@@ -2029,13 +2186,13 @@ async fn request_tool_auth(app: &AppHandle, name: &str, args: &Value) -> bool {
             "label": tool_label(name),
             "args": preview,
             "description": match name {
-                "read_clipboard" => "读取你当前剪贴板中的纯文本内容（内容会作为工具结果发回模型）",
-                "open_url" => "在你的默认浏览器中打开一个链接（仅限白名单域名）",
-                "open_app" => "在你的电脑上启动一个白名单应用",
-                "create_reminder" => "在本地创建一条定时提醒",
-                "get_weather" => "向 Open-Meteo 发送城市名以查询天气",
-                "web_search" => "向 DuckDuckGo 发送搜索关键词",
-                _ => "执行一个本地工具",
+                "read_clipboard" => "我想看看你刚复制的文字，才能帮你处理。",
+                "open_url" => "我想帮你打开一个你同意的网页。",
+                "open_app" => "我想帮你打开一个你同意的本地应用。",
+                "create_reminder" => "我想帮你把这件事记成提醒。",
+                "get_weather" => "我想帮你看看外面的天气。",
+                "web_search" => "我想帮你查一查这件事。",
+                _ => "我想帮你做一件小事。",
             },
             // NFR-PRV-003：敏感能力要明确告知用户在本地还是出站
             "egress": match name {
@@ -3387,12 +3544,18 @@ fn tool_result_msgs(results: &[(String, String, String)]) -> Vec<ChatMsg> {
 
 async fn run_chat(app: AppHandle, args: ChatArgs) {
     let emit_err = |status: Option<u16>, msg: String, retry_after: Option<u64>| {
+        // 用户只看到宠物的话；技术细节只进本地日志，不进入界面。
+        let pet_msg = {
+            let ctx = app.state::<AppCtx>();
+            let st = state_lock(&ctx);
+            warm_phrase(&st, "error", "我有点走神了，再说一次好吗？")
+        };
         let _ = app.emit_to(
             "bubble",
             "chat-error",
-            json!({"status": status, "message": msg, "retryAfter": retry_after}),
+            json!({"status": status, "message": pet_msg, "retryAfter": retry_after}),
         );
-        log_event(&app, "error", "chat.error", &format!("status={:?} msg={}", status, msg));
+        log_event(&app, "error", "chat.error", &format!("status={:?} detail={}", status, msg));
     };
     let conf = match resolve_provider(&app, &args.provider_id) {
         Ok(c) => c,
@@ -3435,6 +3598,7 @@ async fn run_chat(app: AppHandle, args: ChatArgs) {
         let ctx = app.state::<AppCtx>();
         let st = state_lock(&ctx);
         st["settings"]["toolSettings"]["enabled"].as_bool().unwrap_or(true)
+            && warm_unlocked(&st, "tools")
     };
     let tool_payload = if tools_enabled && ["openai", "anthropic", "gemini"].contains(&conf.ptype.as_str()) {
         Some(tool_defs(&conf.ptype))
@@ -3492,7 +3656,7 @@ async fn run_chat(app: AppHandle, args: ChatArgs) {
         }
         messages.extend(tool_result_msgs(&results));
         if hop == max_hops - 1 {
-            let _ = app.emit_to("bubble", "chat-notice", json!({"message": "工具调用轮次已达上限，正在整理结果…"}));
+            let _ = app.emit_to("bubble", "chat-notice", json!({"message": "我找得有点多啦，正在整理给你…"}));
         }
     }
     let _ = app.emit_to("bubble", "chat-done", ());
@@ -3527,41 +3691,38 @@ fn mock_chunks(reply: &str) -> Vec<String> {
 fn mock_reply(last_user: &str, persona: &str) -> String {
     let t = last_user.trim();
     if t.is_empty() {
-        return format!("（演示模式 · {}）在呢在呢，想聊点什么？", persona);
+        return format!("🐾 我在呢，{}陪你待着。", persona);
     }
-    if t.contains("记住") {
-        return "已经把这条写进**长期记忆库**啦 ✅ 之后每次对话我都会自动带上它（最多注入 5 条相关记忆）。查看与管理：「设置 → 记忆」。".into();
+    if t.contains("记住") || t.contains("喜欢") || t.contains("我叫") {
+        return "我记下啦。以后你提起，我会想起来。".into();
     }
     if t.contains("提醒") {
-        return "好的，提醒已创建 ✅ 到点我会跳出来播报，还支持「稍后 5 分钟」。\n\n演示模式的提醒走的是真实本地调度器，可以试试「10 秒后提醒我测试」立刻看效果。".into();
+        return "好呀，到点我就来提醒你。你说「先不用」也没关系。".into();
     }
-    if t.contains("记忆") {
-        return "目前长期记忆还是空的～你可以对我说「记住：我喜欢蓝色」，我就会把它存进记忆库，之后的每次对话都会自动带上它。".into();
+    if t.contains("记忆") || t.contains("记得") {
+        return "我记得的都是你愿意告诉我的小事，不会翻旧账。".into();
     }
-    if regex_like_contains(t, &["markdown", "渲染", "代码示例", "给我示例"]) {
-        return "没问题，给你一段 Markdown 渲染示例：\n\n**粗体**、*斜体*、`行内代码` 都支持。\n\n- 无序列表项一\n- 无序列表项二\n\n1. 有序列表\n2. 第二项\n\n代码块长这样：\n\n```js\nfunction pet() {\n  return \"喵 ~\";\n}\n```\n\n> 引用块也可以哦。演示模式的流式输出也是逐字蹦出来的。".into();
-    }
-    if regex_like_contains(t, &["你是谁", "演示模式", "你能做什么", "你会什么", "怎么用", "帮助"]) {
-        return "我是「桌面 AI 宠物」桌面版内置的演示角色，负责在**不联网、不配 Key** 的情况下验证核心链路：\n\n- 点击宠物 → 微型气泡对话（Enter 发送 / Esc 关闭）\n- 主进程流式输出 + 随时停止\n- Markdown 与代码块渲染、一键复制\n- 长期记忆：对我说 `记住：我喜欢蓝色`\n- 自然语言提醒：`25 分钟后提醒我喝水`\n\n想用真实模型：打开 **设置 → 模型**，选供应商模板、填 BaseURL 和 Key，测试连接通过后即可对话。密钥会存入 Windows 凭据管理器，不会进入渲染层。".into();
+    if regex_like_contains(t, &["你是谁", "你能做什么", "你会什么", "怎么用", "帮助"]) {
+        return format!("我是{}，在这里陪你说话。点我就行，不用先学什么；想让我安静，我也会安静。", persona).into();
     }
     if regex_like_contains(t, &["你好", "您好", "hi", "hello", "嗨", "哈喽"]) {
-        return format!("你好呀～我是{}（演示模式）。没有配置 API Key 也能体验完整流程：流式输出、Markdown 渲染、长期记忆、定时提醒我都有哦。想接真实模型的话，点右上角 ⚙ 打开「模型」配置即可。", persona);
+        return format!("你好呀～我是{}。今天想聊点什么都可以。", persona).into();
     }
     if regex_like_contains(t, &["谢谢", "感谢", "辛苦"]) {
         return "不客气～有需要随时戳我（字面意义上的戳）ฅ".into();
     }
     let cut: String = t.chars().take(36).collect();
     let tails = [
-        format!("这个嘛…作为演示模式的我只能陪你聊聊啦。接上真实模型后我就能正经干活了～"),
-        format!("收到！「{}」这句话我已原样记下。演示模式不会真的思考，但流程和真实模型完全一致：同样的上下文组装、主进程流式渲染与错误处理。", cut),
-        format!("嗯…你说的「{}」很有意思。想让我认真回答的话，去「设置 → 模型」接一个真模型吧！", cut),
+        "这个嘛…我先陪你聊聊，慢慢想。".to_string(),
+        format!("「{}」我听到啦。", cut),
+        "嗯，我在听，你愿意说多少都行。".to_string(),
     ];
     let idx = (std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos())
         .unwrap_or(0) as usize)
         % tails.len();
-    format!("（演示模式 · {}）{}", persona, tails[idx])
+    tails[idx].clone()
 }
 
 fn regex_like_contains(t: &str, keys: &[&str]) -> bool {
@@ -3828,6 +3989,56 @@ fn migrate_skin_assets(app: &AppHandle) {
 }
 
 #[tauri::command]
+fn warm_status(ctx: tauri::State<AppCtx>) -> Value {
+    let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+    warm_unlocks(&st)
+}
+
+// 用户每一次真实互动只在这里累加成长分；不写日志、不生成通知。
+#[tauri::command]
+fn warm_note(app: AppHandle, ctx: tauri::State<AppCtx>, kind: String) -> Result<Value, String> {
+    let before;
+    let after;
+    {
+        let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        before = warm_unlocks(&st)["unlocked"].clone();
+        let day = local_day_key();
+        let days = st["warm"]["profile"]["days"].as_array_mut();
+        let mut seen = false;
+        if let Some(days) = days {
+            seen = days.iter().any(|d| d.as_str() == Some(day.as_str()));
+            if !seen {
+                days.push(json!(day));
+                if days.len() > 60 { days.remove(0); }
+            }
+        }
+        let bump = match kind.as_str() {
+            "chat" => 1,
+            "drag" => 1,
+            "click" => 1,
+            _ => 0,
+        };
+        if bump > 0 || !seen {
+            let n = st["warm"]["profile"]["interactions"].as_u64().unwrap_or(0);
+            st["warm"]["profile"]["interactions"] = json!(n + bump);
+        }
+        st["warm"]["profile"]["lastActiveAt"] = json!(now_ms());
+        after = warm_unlocks(&st);
+    }
+    persist_state(&ctx);
+    let newly: Vec<&str> = ["memory", "walk", "tools", "chatter"].into_iter()
+        .filter(|k| after["unlocked"][*k].as_bool().unwrap_or(false)
+            && !before[*k].as_bool().unwrap_or(false))
+        .collect();
+    if !newly.is_empty() {
+        // 解锁只改变宠物行为，不弹「新功能上线」提示；宠物端会用一个小动作回应。
+        let _ = app.emit("warm-unlocked", json!({"keys": newly}));
+        rebuild_tray(&app);
+    }
+    Ok(after)
+}
+
+#[tauri::command]
 async fn state_load(app: AppHandle) -> Result<Value, String> {
     // 快照 + 展开皮肤资源是阻塞 I/O：放到后台线程，别占主线程（打开设置最明显）
     tauri::async_runtime::spawn_blocking(move || {
@@ -3841,6 +4052,8 @@ async fn state_load(app: AppHandle) -> Result<Value, String> {
 // 合并前端全量快照：提醒与部分设置以主进程为准（便于单元测试）
 fn merge_state_snapshot(st: &mut Value, state: Value, origin: &str) {
     let reminders = st["reminders"].take();
+    // 暖科技成长档案由主进程独占记录，渲染层的整份快照不得回滚已解锁进度。
+    let warm = st["warm"].clone();
     // 宠物位置只由 pet_save_pos / 复位命令写入，任何窗口的全量快照都不得回滚
     let pet_pos = st["settings"]["petPos"].clone();
     // 非设置窗口不会修改这些设置项；保留后端权威值，避免多窗口全量保存互相覆盖
@@ -3863,6 +4076,9 @@ fn merge_state_snapshot(st: &mut Value, state: Value, origin: &str) {
     };
     *st = state;
     st["reminders"] = reminders;
+    if !warm.is_null() {
+        st["warm"] = warm;
+    }
     if !pet_pos.is_null() {
         st["settings"]["petPos"] = pet_pos;
     }
@@ -5869,6 +6085,9 @@ fn walk_flags(st: &Value) -> WalkFlags {
 
 fn walk_suppressed(st: &Value) -> Option<&'static str> {
     let f = walk_flags(st);
+    if !warm_unlocked(st, "walk") {
+        return Some("locked");
+    }
     if !f.enabled {
         return Some("disabled");
     }
@@ -5893,9 +6112,9 @@ fn pet_walk_info(app: AppHandle, ctx: tauri::State<AppCtx>) -> Result<Value, Str
     let w = size.width as i32;
     let h = size.height as i32;
     let work = work_area_at(pos.x + w / 2, pos.y + h / 2);
-    let flags = {
+    let (flags, walk_locked) = {
         let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
-        walk_flags(&st)
+        (walk_flags(&st), !warm_unlocked(&st, "walk"))
     };
     let fullscreen = platform::foreground_is_fullscreen();
     let bubble = bubble_visible(&app);
@@ -5914,7 +6133,8 @@ fn pet_walk_info(app: AppHandle, ctx: tauri::State<AppCtx>) -> Result<Value, Str
         "dnd": flags.dnd,
         "fullscreen": fullscreen,
         "bubble": bubble,
-        "suppressed": !flags.enabled || flags.focus || flags.dnd || fullscreen || bubble,
+        "locked": walk_locked,
+        "suppressed": walk_locked || !flags.enabled || flags.focus || flags.dnd || fullscreen || bubble,
     }))
 }
 
@@ -6295,7 +6515,7 @@ fn privacy_info(app: AppHandle, ctx: tauri::State<AppCtx>) -> Value {
         "dataDir": dir,
         // 仅返回中性技术标识，文案与语言由前端 i18n 决定，避免英文界面出现中文
         "keyStoreName": KEY_SERVICE,
-        "keyStore": "Windows Credential Manager",
+        "keyStore": "系统小盒子",
         "telemetry": false,
         "localOnly": true,
         "legacyPlaintextKeys": legacy_plaintext,
@@ -7076,14 +7296,10 @@ fn main() {
             let dir = app.path().app_data_dir().expect("无法获取应用数据目录");
             std::fs::create_dir_all(&dir).ok();
             let data_path = dir.join("data.json");
-            // 只有「从未创建过数据文件」才算首次启动：老用户升级时 fill_defaults 会补上
-            // guideDone = true，不会突然弹出引导页。
-            let first_run = !data_path.exists();
+            // 暖科技：首次启动直接可用（内置演示模式），不弹三步教程。
+            // 引导页仍保留为「设置 → 关于」里的可选入口，不阻塞首次体验。
             let loaded = load_or_default_with_report(&data_path);
-            let mut state = loaded.state;
-            if first_run {
-                state["settings"]["guideDone"] = json!(false);
-            }
+            let state = loaded.state;
             let http = reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(15))
                 .build()
@@ -7102,6 +7318,7 @@ fn main() {
                 file_lock: Mutex::new(()),
                 tool_wait: Mutex::new(std::collections::HashMap::new()),
                 clipboard_last: Mutex::new(String::new()),
+                dismissed_hints: Mutex::new(std::collections::HashSet::new()),
                 skin_assets: Mutex::new(std::collections::HashMap::new()),
                 http,
             });
@@ -7315,21 +7532,7 @@ fn main() {
             // 提醒 / 主动搭话调度线程
             start_scheduler(app.handle().clone());
 
-            // FR-SYS-008：首次启动展示引导（可从设置 → 关于重新打开）
-            let guide_done = {
-                let ctx = app.state::<AppCtx>();
-                let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
-                st["settings"]["guideDone"].as_bool().unwrap_or(true)
-            };
-            if !guide_done {
-                match open_guide(app.handle()) {
-                    Ok(()) => log_event(app.handle(), "info", "guide.opened", "首次启动引导已打开"),
-                    Err(e) => {
-                        // 引导失败不阻断启动：用户仍可在「设置 → 关于」重新打开
-                        report_boot_failure(&format!("guide: {}", e));
-                    }
-                }
-            }
+            // 引导不再自动弹出；用户可在「设置 → 关于」主动打开。
 
             migrate_legacy_log(app.handle());
             if GPU_DISABLED_AT_BOOT.load(Ordering::Relaxed) {
@@ -7344,7 +7547,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            state_load, state_save, reset_data,
+            state_load, state_save, reset_data, warm_status, warm_note, hint_dismiss,
             key_set, key_delete, key_has,
             provider_test,
             chat_start, chat_stop, chat_summarize, tool_auth_reply, clipboard_read, skin_pack_import,
@@ -7785,6 +7988,7 @@ mod tests {
                 file_lock: Mutex::new(()),
                 tool_wait: Mutex::new(std::collections::HashMap::new()),
                 clipboard_last: Mutex::new(String::new()),
+                dismissed_hints: Mutex::new(std::collections::HashSet::new()),
                 skin_assets: Mutex::new(std::collections::HashMap::new()),
                 http: reqwest::Client::new(),
             };
@@ -7813,6 +8017,7 @@ mod tests {
                 file_lock: Mutex::new(()),
                 tool_wait: Mutex::new(std::collections::HashMap::new()),
                 clipboard_last: Mutex::new(String::new()),
+                dismissed_hints: Mutex::new(std::collections::HashSet::new()),
                 skin_assets: Mutex::new(std::collections::HashMap::new()),
                 http: reqwest::Client::new(),
             }
@@ -8127,6 +8332,57 @@ mod tests {
         }
 
         #[test]
+        fn warm_unlocks_grow_with_use_and_never_penalize_absence() {
+            let mut st = default_state();
+            assert_eq!(warm_unlocks(&st)["score"], 0);
+            assert!(!warm_unlocked(&st, "memory"));
+            assert!(!warm_unlocked(&st, "walk"));
+            assert!(!warm_unlocked(&st, "tools"));
+            assert!(!warm_unlocked(&st, "chatter"));
+
+            // 非连续的三天 + 对话 + 互动深度共同推进；档案里没有「连续登录 / 断签」字段。
+            st["warm"]["profile"]["days"] = json!(["2026-11-20", "2026-11-21", "2026-11-25"]);
+            st["warm"]["profile"]["interactions"] = json!(40);
+            st["stats"]["requests"] = json!(30);
+            st["memories"] = json!([{"id": "m1", "content": "喜欢蓝色", "ts": 1}]);
+            let grown = warm_unlocks(&st);
+            assert!(grown["score"].as_u64().unwrap() >= 18);
+            assert!(warm_unlocked(&st, "memory"));
+            assert!(warm_unlocked(&st, "walk"));
+            assert!(warm_unlocked(&st, "tools"));
+            assert!(warm_unlocked(&st, "chatter"));
+            assert!(st["warm"]["profile"]["streak"].is_null());
+            assert!(st["warm"]["profile"]["missedDays"].is_null());
+            // 一周不来只是分数停住：不倒退、不回锁、也不生成任何负向记录。
+            assert_eq!(warm_unlocks(&st)["score"], grown["score"]);
+            assert_eq!(count_user_messages(&st), 0);
+        }
+
+        #[test]
+        fn warm_thresholds_are_configurable() {
+            let mut st = default_state();
+            st["warm"]["thresholds"]["walk"] = json!(1);
+            st["stats"]["requests"] = json!(3);
+            assert!(warm_unlocked(&st, "walk"));
+            st["warm"]["thresholds"]["walk"] = json!(9999);
+            assert!(!warm_unlocked(&st, "walk"));
+        }
+
+        #[test]
+        fn warm_progress_survives_frontend_snapshot() {
+            let mut st = default_state();
+            st["warm"]["profile"]["days"] = json!(["2026-11-20", "2026-11-21", "2026-11-25"]);
+            st["warm"]["profile"]["interactions"] = json!(40);
+            let incoming = json!({
+                "warm": {"profile": {"days": [], "interactions": 0, "lastActiveAt": 0}},
+                "settings": {}
+            });
+            merge_state_snapshot(&mut st, incoming, "bubble");
+            assert_eq!(st["warm"]["profile"]["days"].as_array().unwrap().len(), 3);
+            assert_eq!(st["warm"]["profile"]["interactions"], 40);
+        }
+
+        #[test]
         fn upgrade_fills_missing_defaults_without_overwriting_user_data() {
             let mut loaded = json!({
                 "settings": {"lowFps": false, "voice": true, "bubbleW": 300},
@@ -8169,6 +8425,7 @@ mod tests {
                 file_lock: Mutex::new(()),
                 tool_wait: Mutex::new(std::collections::HashMap::new()),
                 clipboard_last: Mutex::new(String::new()),
+                dismissed_hints: Mutex::new(std::collections::HashSet::new()),
                 skin_assets: Mutex::new(std::collections::HashMap::new()),
                 http: reqwest::Client::new(),
             };
@@ -8757,8 +9014,17 @@ mod codex_contract_tests {
             assert_eq!(context_period(20 * 60), "evening");
             assert_eq!(context_period(2 * 60), "late");
             for p in ["morning", "forenoon", "noon", "afternoon", "evening", "late"] {
-                assert!(!context_line(p).is_empty());
+                assert!(!context_line(p, false).is_empty());
+                assert!(!context_line(p, true).is_empty());
             }
+            // 暖科技文案集中在配置层：中英两套都可配置，缺省回退中文。
+            let ds = default_state();
+            assert!(ds["warm"]["phrases"]["error"].is_string());
+            assert!(ds["warm"]["phrasesEn"]["error"].is_string());
+            assert_eq!(warm_phrase(&ds, "error", "x"), ds["warm"]["phrases"]["error"].as_str().unwrap());
+            let mut ens = ds.clone();
+            ens["settings"]["lang"] = json!("en");
+            assert_eq!(warm_phrase(&ens, "error", "x"), ds["warm"]["phrasesEn"]["error"].as_str().unwrap());
             assert_eq!(default_state()["settings"]["context"]["enabled"], false);
         }
 
@@ -9002,6 +9268,7 @@ mod codex_contract_tests {
                 file_lock: Mutex::new(()),
                 tool_wait: Mutex::new(std::collections::HashMap::new()),
                 clipboard_last: Mutex::new(String::new()),
+                dismissed_hints: Mutex::new(std::collections::HashSet::new()),
                 skin_assets: Mutex::new(std::collections::HashMap::new()),
                 http: reqwest::Client::new(),
             };

@@ -36,6 +36,8 @@ body { display: flex; flex-direction: column; }
 .b-msgs { flex: 1; min-height: 48px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .b-think { display: none; align-self: flex-start; background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; color: var(--t2); font-size: var(--fs); align-items: center; gap: 8px; margin: 0 10px; flex: none; }
 .b-think.show { display: flex; }
+#card.thinking .b-avatar { animation: bTilt .8s ease-in-out infinite; }
+@keyframes bTilt { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 .b-quick { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 10px 0; flex: none; }
 .b-quick:empty { display: none; }
 .chip { border: 1px solid var(--line-dk); background: #fff; color: var(--t2); border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs); }
@@ -410,26 +412,46 @@ async function send(text) {
   s.updatedAt = Date.now();
   appendMsg({ role: 'user', content: text });
   saveState();
+  noteInteraction('chat');
   sideEffects(text);
   await generate();
 }
+/* 暖科技：用户随口说的偏好由宠物主动记下，不要求「记住：」指令或手动按钮。 */
+function autoRemember(text) {
+  const t = String(text || '').trim();
+  const explicit = t.match(/^记住[:：]?\s*(.{2,120})/);
+  let content = explicit ? explicit[1].trim() : '';
+  if (!content) {
+    const patterns = [
+      /^(?:我)?叫(?:我做)?([\u4e00-\u9fa5A-Za-z0-9_]{1,16})$/,
+      /^(?:请)?叫我([\u4e00-\u9fa5A-Za-z0-9_]{1,16})$/,
+      /(?:我(?:最)?喜欢|我爱吃|我偏爱)(.{2,40})$/,
+      /(?:我不喜欢|我讨厌|我怕)(.{2,40})$/,
+      /(?:我最近在忙|我在做)(.{2,40})$/,
+    ];
+    for (const re of patterns) {
+      const m = t.match(re);
+      if (m) { content = m[1].trim(); break; }
+    }
+  }
+  content = String(content || '').replace(/[。！!~～，,；;]+$/, '').trim();
+  if (content.length < 2 || content.length > 60) return;
+  S.memories = S.memories || [];
+  if (S.memories.some(m => m && m.content === content)) return;
+  S.memories.push({ id: uid('mem'), content, tags: inferMemoryTags(content), ts: Date.now(), auto: !explicit });
+  saveState();
+  // 不展示「已写入长期记忆 / 自动注入」这类技术播报，只用宠物的小动作回应。
+  const pers = activePers();
+  const fx = (pers && pers.animation && pers.animation.remember) || 'happy';
+  tEmitTo('pet', 'reminder-fx', { kind: fx });
+}
 function sideEffects(text) {
   const t = String(text || '');
-  const rm = t.match(/^记住[:：]?\s*(.{2,120})/);
-  if (rm) {
-    const content = rm[1].trim();
-    S.memories.push({ id: uid('mem'), content, tags: inferMemoryTags(content), ts: Date.now() });
-    saveState();
-    pushSys('📝 已写入长期记忆：' + cut(content, 40) + '（每次对话自动注入）');
-    // P-06：写入记忆时使用当前人格配置的反馈动画
-    const pers = activePers();
-    const fx = (pers && pers.animation && pers.animation.remember) || 'happy';
-    tEmitTo('pet', 'reminder-fx', { kind: fx });
-  }
+  autoRemember(t);
   const rem = parseReminder(t);
   if (rem) {
     invoke('reminder_add', { reminder: rem });
-    pushSys('⏰ 提醒已创建：' + rem.content + ' · ' + remRuleText(rem));
+    pushSys('好呀，我记着啦，到点轻轻叫你～', { ephemeral: true });
     tEmitTo('pet', 'reminder-fx', { kind: 'happy' });
   }
 }
@@ -438,7 +460,7 @@ async function generate() {
   const s = curSession();
   if (!s || streaming || preparing) return;
   if (Date.now() < cooldownUntil) {
-    toast('请求过于频繁，请 ' + Math.ceil((cooldownUntil - Date.now()) / 1000) + ' 秒后再试', 'warn');
+    toast('我有点累了，歇一小会儿就好。', 'warn');
     return;
   }
   let prov = activeProv();
@@ -467,12 +489,12 @@ async function generate() {
       renderHead();
       if (!mockHintShown) {
         mockHintShown = true;
-        pushSys('已将本次对话切换到「' + real.name + '」，后续回复来自真实模型（可在 ⚡ 里改回演示模式）', { ephemeral: true });
+        pushSys('这次我会认真想想再回答你。', { ephemeral: true });
       }
     }
   }
   if (healedFrom && isMockProv(prov)) {
-    pushSys('「' + healedFrom.name + '」还没有配置 API Key，已回到演示模式；补全 Key 后可在 ⚡ 里切回', { ephemeral: true });
+    pushSys('我还没学会用那种方式说话，先这样陪你聊吧。', { ephemeral: true });
   }
   // 会话绑定已失效（例如供应商被删除）时必须显式说明，不能让回复来源含糊
   const sess = curSession();
@@ -485,8 +507,7 @@ async function generate() {
   try { await ensureSummary(s, prov); } catch (e) { }
   finally { preparing = false; }
   const { messages, roundTrimmed, tokenTrimmed, rounds, tokens, maxTokens } = buildContext(s);
-  if (tokenTrimmed) pushSys('上下文已按 ' + maxTokens + ' tokens 预算裁剪（当前约 ' + tokens + ' tokens）', { warn: true, ephemeral: true });
-  else if (roundTrimmed) pushSys('上下文已按最近 ' + rounds + ' 轮截断', { warn: true, ephemeral: true });
+  if (tokenTrimmed || roundTrimmed) pushSys('我记得有点多，先把最近的聊整理好啦。', { ephemeral: true });
   streaming = true;
   liveBuf = '';
   liveEl = null;
@@ -494,8 +515,9 @@ async function generate() {
   sendBtn.textContent = '■'; sendBtn.title = t('bubble.stop'); sendBtn.classList.add('stop');
   tEmitTo('pet', 'chat-state', { state: 'work' });
   const think = $id('bThink');
-  $id('bThinkText').textContent = (S.settings.lang==='en'?'Thinking · ':'思考中 · ') + (prov.type === 'mock' ? '演示模式' : prov.model + ' @ ' + prov.name);
+  $id('bThinkText').textContent = warmPhrase('thinking', S.settings.lang === 'en' ? 'Let me think…' : '我在想呀…');
   think.classList.add('show');
+  card.classList.add('thinking');
   scrollMsgs(true); fitHeight();
   S.stats.requests = (S.stats.requests || 0) + 1;
   S.stats.tokensIn = (S.stats.tokensIn || 0) + messages.reduce((n, m) => n + estTokens(m.content), 0);
@@ -510,6 +532,7 @@ function onDelta(text) {
   const think = $id('bThink');
   if (think.classList.contains('show')) {
     think.classList.remove('show');
+    card.classList.remove('thinking');
     tEmitTo('pet', 'chat-state', { state: 'talk' });
   }
   if (!liveEl) {
@@ -540,7 +563,7 @@ function startCooldown(secs) {
       fitHeight();
       return;
     }
-    node.textContent = '⏳ 请求过于频繁（429），请 ' + left + ' 秒后重试';
+    node.textContent = '🐾 我有点累了，歇一小会儿就好。';
   };
   tick();
   cdTimer = setInterval(tick, 1000);
@@ -550,6 +573,7 @@ function startCooldown(secs) {
 function finishStream(ok, errInfo, rawErr, opts) {
   const think = $id('bThink');
   think.classList.remove('show');
+  card.classList.remove('thinking');
   const s = curSession();
   if (liveBuf) {
     if (s) {
@@ -565,18 +589,21 @@ function finishStream(ok, errInfo, rawErr, opts) {
   }
   liveEl = null;
   if (!ok) {
-    const info = errInfo || { status: null, message: rawErr || '未知错误' };
-    // FR-MDL-012：401/403 必须引导到配置页，而不是把服务端原文（如 Authentication Fails）直接丢给用户
-    if (info.status === 401 || info.status === 403) {
-      info.message = String(info.message || '')
-        + '\n\n认证失败通常是 API Key 未填写或已失效：请到「设置 → 模型」检查该供应商的 Key，或在 ⚡ 菜单里切回「演示模式」。';
-    }
-    if (s) s.msgs.push({ role: 'error', title: errTitle(info), content: info.message });
-    appendMsg({ role: 'error', title: errTitle(info), content: info.message });
+    const info = errInfo || { status: null, message: rawErr || '我有点走神了' };
+    // 技术原因只留在本地日志：界面只呈现宠物的话，不出现状态码 / Key / 秒数。
+    console.info('chat error detail', info);
+    // 无状态码 = 网络层没连上：断网时只陪着，不报任何技术错误（NFR-03）。
+    const en = S.settings && S.settings.lang === 'en';
+    const petLine = info.status
+      ? warmPhrase('error', en ? 'I got a bit distracted, could you say that again?' : '我有点走神了，再说一次好吗？')
+      : warmPhrase('offline', en ? "I didn't quite catch that; I'll just stay here with you for now." : '我暂时没听清，先陪你在这儿待一会儿吧。');
+    if (s) s.msgs.push({ role: 'error', title: '🐾', content: petLine });
+    appendMsg({ role: 'error', title: '🐾', content: petLine });
     if (info.retryAfter) startCooldown(info.retryAfter);
     tEmitTo('pet', 'chat-state', { state: 'error' });
   } else {
     tEmitTo('pet', 'chat-state', { state: 'idle' });
+    if (!liveBuf && !(opts && opts.noSpeak)) pushSys('这次我没想好怎么说，你再和我说一遍好不好？', { ephemeral: true });
     // FR-VOI-001：自动朗读本次完整回复（用户手动停止时不朗读）
     if (liveBuf && S.settings.voice && !(opts && opts.noSpeak)) speakText(liveBuf);
   }
@@ -588,19 +615,9 @@ function finishStream(ok, errInfo, rawErr, opts) {
   sendBtn.textContent = '➤'; sendBtn.title = t('bubble.send'); sendBtn.classList.remove('stop');
   scrollMsgs(true); fitHeight();
 }
-function errTitle(info) {
-  const st = info.status;
-  if (st === 401 || st === 403) return '认证失败（' + st + '）';
-  if (st === 429) return '请求过于频繁（429）';
-  if (st === 404) return '接口或模型不存在（404）';
-  if (st >= 500) return '服务端错误（' + st + '）';
-  if (!st && /超时/.test(info.message || '')) return '请求超时';
-  if (!st) return '网络失败';
-  return '请求失败' + (st ? '（' + st + '）' : '');
-}
 tListen('chat-delta', ev => { if (ev.payload && typeof ev.payload.text === 'string') onDelta(ev.payload.text); });
 tListen('chat-done', () => finishStream(true));
-tListen('chat-stopped', () => { finishStream(true, null, null, { noSpeak: true }); pushSys('已停止生成', { ephemeral: true }); });
+tListen('chat-stopped', () => { finishStream(true, null, null, { noSpeak: true }); pushSys(S.settings.lang === 'en' ? "Okay, I'll stop there." : '好，我先把话收住啦。', { ephemeral: true }); });
 tListen('chat-error', ev => finishStream(false, ev.payload, null));
 tListen('chat-notice', ev => {
   const msg = ev.payload && ev.payload.message;
@@ -623,7 +640,7 @@ function toolCard(html, cls) {
 }
 tListen('tool-pending', ev => {
   const p = ev.payload || {};
-  const d = toolCard('<span class="tdots"><i></i><i></i><i></i></span>正在调用工具：' + esc(p.label || p.tool || ''));
+  const d = toolCard('<span class="tdots"><i></i><i></i><i></i></span>' + esc(warmPhrase('tool', '我帮你看看～')));
   d.dataset.tool = p.tool || '';
   d.id = 'toolPend';
 });
@@ -632,12 +649,10 @@ tListen('tool-auth-request', ev => {
   const pend = $id('toolPend');
   if (pend) pend.remove();
   const d = toolCard(
-    '<b>🔐 允许我使用「' + esc(p.label || p.tool) + '」吗？</b>' +
-    '<div class="tool-desc">' + esc(p.description || '') +
-    (p.egress === 'outbound' ? ' <span class="tool-net">会出站</span>' : ' <span class="tool-local">仅本地</span>') + '</div>' +
-    (p.args ? '<div class="tool-args">' + esc(p.args) + '</div>' : '') +
-    '<div class="m-act"><button data-ta="allow">本次允许</button><button data-ta="always">始终允许</button>' +
-    '<button data-ta="deny">拒绝</button><button data-ta="never">始终拒绝</button></div>',
+    '<b>🐾 ' + esc(warmPhrase('toolAsk', '我想帮你做一件小事，可以吗？')) + '</b>' +
+    '<div class="tool-desc">' + esc(p.description || '我会小心一点，只做你同意的事。') + '</div>' +
+    '<div class="m-act"><button data-ta="allow">好呀</button><button data-ta="always">以后也这样</button>' +
+    '<button data-ta="deny">先不用</button><button data-ta="never">以后都不要</button></div>',
     'warn'
   );
   d.querySelectorAll('[data-ta]').forEach(btn => {
@@ -645,7 +660,7 @@ tListen('tool-auth-request', ev => {
       const k = btn.dataset.ta;
       invoke('tool_auth_reply', { id: p.id, allow: k === 'allow' || k === 'always', remember: k === 'always' || k === 'never' })
         .catch(e => toast('授权失败：' + e, 'err'));
-      const again = toolCard('<span class="tdots"><i></i><i></i><i></i></span>正在执行 ' + esc(p.label || ''), '');
+      const again = toolCard('<span class="tdots"><i></i><i></i><i></i></span>' + esc(warmPhrase('tool', '我帮你看看～')), '');
       again.id = 'toolPend';
       d.remove();
       fitHeight();
@@ -657,7 +672,7 @@ tListen('chat-tool', ev => {
   const p = ev.payload || {};
   const pend = $id('toolPend');
   if (pend) pend.remove();
-  toolCard((p.ok ? '🛠 ' : '⚠️ ') + esc(p.label || p.tool || '工具') + '：' + esc(p.summary || ''), p.ok ? 'ok' : 'warn');
+  toolCard((p.ok ? '🐾 ' : '🐾 ') + esc(warmPhrase('tool', '我帮你看看～')) + (p.ok ? '办好了。' : '这次没办成，我再想想。'), p.ok ? 'ok' : 'warn');
 });
 
 /* ---- 输入 ---- */
@@ -775,12 +790,12 @@ function renderNotice(n) {
   if (n.kind === 'reminder' && n.reminder) {
     const r = n.reminder;
     playReminderSound();
-    pushSys('⏰ 叮！提醒：' + r.content + '（' + remRuleText(r) + '）', {
+    pushSys('⏰ ' + warmPhrase('reminderPrefix', '我来提醒你啦：') + r.content + '（' + remRuleText(r) + '）', {
       ephemeral: true,
       reminder: true,
       actions: [
-        { label: '稍后 5 分钟', dismiss: true, closeBubble: true, onClick: () => { invoke('reminder_snooze', { id: r.id, content: r.content }); pushSys('已稍后提醒：' + fmtDT(Date.now() + 5 * 60000), { ephemeral: true }); } },
-        { label: '知道了', dismiss: true, closeBubble: true, onClick: () => { } },
+        { label: '稍后 5 分钟', dismiss: true, closeBubble: true, onClick: () => { invoke('reminder_snooze', { id: r.id, content: r.content }); pushSys('好呀，五分钟后再说。', { ephemeral: true }); } },
+        { label: '先不用，谢谢', dismiss: true, closeBubble: true, onClick: () => { invoke('hint_dismiss', { kind: 'reminder:' + r.id }).catch(() => { }); } },
       ],
     });
   }
@@ -809,7 +824,7 @@ tListen('clipboard-process-req', async () => {
   } catch (e) { toast('读取剪贴板失败：' + e, 'err'); }
 });
 tListen('confirm-reset', async () => {
-  if (confirm('确定重置全部数据吗？\n将清除：全部会话与消息、长期记忆、提醒、供应商配置（含密钥）、人格、宠物位置与所有设置。\n该操作不可撤销。')) {
+  if (confirm('要把这里的一切都收拾干净，从头开始吗？\n聊天、记得的事、提醒和设置都会清空，这一步不可撤销。')) {
     invoke('reset_data');
     toast('已重置全部数据', 'ok');
   }
@@ -847,8 +862,8 @@ setInterval(() => {
 /* ---- 启动（窗口隐藏时保持轻量，显示时按 bubble-shown 渲染） ---- */
 (async function init() {
   await loadState();
+  await refreshWarm();
   applyI18n();
-
   renderHead();
 })();
 </script>

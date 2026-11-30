@@ -42,49 +42,49 @@ body { background: var(--bg); display: flex; flex-direction: column; }
   </div>
 
   <div class="g-steps">
-    <div class="g-step on" data-step="1"><i>1</i><span data-i18n="g.step1">选择模型</span></div>
-    <div class="g-step" data-step="2"><i>2</i><span data-i18n="g.step2">填写密钥 / 地址</span></div>
-    <div class="g-step" data-step="3"><i>3</i><span data-i18n="g.step3">隐私与数据</span></div>
+    <div class="g-step on" data-step="1"><i>1</i><span data-i18n="g.step1">选个陪聊方式</span></div>
+    <div class="g-step" data-step="2"><i>2</i><span data-i18n="g.step2">想换一种说法（可选）</span></div>
+    <div class="g-step" data-step="3"><i>3</i><span data-i18n="g.step3">我的小秘密</span></div>
   </div>
 
   <div id="gBody">
     <section class="g-pane on" id="gp1">
-      <h3 data-i18n="g.pickModel">选择要接入的模型</h3>
-      <div class="p-desc" data-i18n="g.pickModelDesc">不配置也能用：演示模式内置完整对话链路，之后可随时在设置里切换。</div>
+      <h3 data-i18n="g.pickModel">想让小猫怎么开口？</h3>
+      <div class="p-desc" data-i18n="g.pickModelDesc">不用配置也能聊：默认的小猫已经会陪你说话了。</div>
       <div class="g-cards" id="gCards"></div>
-      <div class="fnote" style="margin-top:12px" data-i18n="g.keyNote">API Key 只写入 Windows 凭据管理器，不进入数据文件、日志与导出内容；请求由主进程直接发出。</div>
+      <div class="fnote" style="margin-top:12px" data-i18n="g.keyNote">你给小猫的口令会放在系统保管的小盒子里，不会写进聊天记录。</div>
     </section>
 
     <section class="g-pane" id="gp2">
-      <h3 data-i18n="g.fillTitle">填写连接信息</h3>
-      <div class="p-desc" id="gFillDesc" data-i18n="g.fillDesc">云端服务需要 API Key；Ollama 等本地服务无需 Key，确认地址可访问即可。</div>
+      <h3 data-i18n="g.fillTitle">需要更多说法时再填</h3>
+      <div class="p-desc" id="gFillDesc" data-i18n="g.fillDesc">想换成别的陪聊方式时再填这些；不填也完全能用。</div>
       <div class="fgrid" id="gForm">
-        <div class="frow" style="grid-column:span 2"><label>BaseURL</label><input id="gBase" placeholder="https://api.deepseek.com/v1"></div>
-        <div class="frow" style="grid-column:span 2"><label data-i18n="g.model">模型名</label><input id="gModel" list="dlGuideModels" placeholder="deepseek-chat"></div>
+        <div class="frow" style="grid-column:span 2"><label data-i18n="g.baseUrl">服务地址</label><input id="gBase" placeholder="https://api.deepseek.com/v1"></div>
+        <div class="frow" style="grid-column:span 2"><label data-i18n="g.model">陪聊方式的名字</label><input id="gModel" list="dlGuideModels" placeholder="比如你常用的名字"></div>
         <datalist id="dlGuideModels"></datalist>
         <div class="frow" style="grid-column:span 2">
-          <label data-i18n="g.apiKey">API Key（仅写入系统凭据管理器）</label>
+          <label data-i18n="g.apiKey">口令（只放在系统保管的小盒子里）</label>
           <input id="gKey" type="password" autocomplete="off" placeholder="sk-…">
         </div>
       </div>
-      <div class="fnote" id="gMockNote" style="display:none" data-i18n="g.demoNote">演示模式无需填写任何信息，直接点「下一步」即可。</div>
+      <div class="fnote" id="gMockNote" style="display:none" data-i18n="g.demoNote">默认的陪聊方式什么都不用填，点「下一步」就好。</div>
       <div class="btn-row" style="margin-top:12px">
-        <button id="gTest" data-i18n="g.test">测试连接</button>
-        <span class="fnote" style="margin:0;align-self:center" data-i18n="g.testHint">保存前先测试，能及时发现地址或 Key 的问题</span>
+        <button id="gTest" data-i18n="g.test">试试能不能聊</button>
+        <span class="fnote" style="margin:0;align-self:center" data-i18n="g.testHint">想换说法时再试，不影响现在的使用。</span>
       </div>
       <div class="test-line" id="gTestResult"></div>
     </section>
 
     <section class="g-pane" id="gp3">
-      <h3 data-i18n="g.privacyTitle">隐私与数据位置</h3>
-      <div class="p-desc" data-i18n="g.privacyDesc">DeskPet 不注册账号、不做埋点，所有数据默认留在本机。</div>
+      <h3 data-i18n="g.privacyTitle">我的小秘密位置</h3>
+      <div class="p-desc" data-i18n="g.privacyDesc">你说的话住在这个小房间里，我不会悄悄带出去。</div>
       <ul class="g-list">
-        <li><b data-i18n="g.dataDirLabel">数据目录</b>：<code id="gDataDir">—</code></li>
-        <li><b data-i18n="g.keyLabel">密钥存储</b>：<span id="gKeyStore">Windows Credential Manager</span></li>
-        <li><b data-i18n="g.outboundLabel">出站请求</b>：<span data-i18n="g.outboundValue">仅在你发起对话、使用天气 / 联网搜索或检查更新时访问对应服务，不做任何后台遥测。</span></li>
-        <li><b data-i18n="g.sensitiveLabel">敏感能力</b>：<span data-i18n="g.sensitiveValue">剪贴板感知、久坐 / 喝水提醒、天气与联网搜索默认关闭；截图与语音输入尚未实现。</span></li>
+        <li><b data-i18n="g.dataDirLabel">小房间的位置</b>：<code id="gDataDir">—</code></li>
+        <li><b data-i18n="g.keyLabel">口令盒</b>：<span id="gKeyStore">系统小盒子</span></li>
+        <li><b data-i18n="g.outboundLabel">什么时候会出门</b>：<span data-i18n="g.outboundValue">只有你让我说话、查天气或找资料时，我才会去问一下外面；其他时候我都待在这里。</span></li>
+        <li><b data-i18n="g.sensitiveLabel">需要你同意的事</b>：<span data-i18n="g.sensitiveValue">看剪贴板、提醒喝水、查天气这些都要你先点头；默认它们都安安静静待着。</span></li>
       </ul>
-      <div class="fnote" style="margin-top:12px" data-i18n="g.privacyNote">这些信息随时可在「设置 → 隐私」查看。看完本页或点「跳过」之后，引导不会再次自动弹出；如有需要，可从「设置 → 关于」重新打开。</div>
+      <div class="fnote" style="margin-top:12px" data-i18n="g.privacyNote">想再看一遍，就从「设置 → 关于」叫我出来。</div>
     </section>
   </div>
 
@@ -99,7 +99,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
 <script src="i18n.js"></script>
 <script>
 'use strict';
-/* FR-SYS-008：首次启动引导。三步走：选择模型 → 填写密钥 / 地址 → 隐私与数据位置告知。
+/* FR-SYS-008：首次启动引导。三步走：选个陪聊方式 → 想换一种说法（可选） → 我的小秘密位置告知。
    任何一步都可以跳过；跳过后 guideDone = true，之后可从「设置 → 关于」重新打开。 */
 const GUIDE_PRESETS = ['mock', 'deepseek', 'openai', 'anthropic', 'gemini', 'ollama', 'custom'];
 let gStep = 1;

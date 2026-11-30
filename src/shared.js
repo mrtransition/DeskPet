@@ -55,7 +55,27 @@ function estTokens(text) {
 
 /* ---- 状态（主进程为权威数据源） ---- */
 let S = null;
+let WARM = null;
 async function loadState() { S = await invoke('state_load'); return S; }
+/* 暖科技成长档案：由主进程计算，渲染层只读。任何入口的显示与否都看这里，
+   不靠「新功能上线」弹窗告诉用户。 */
+async function refreshWarm() {
+  try { WARM = await invoke('warm_status'); }
+  catch (e) { WARM = { unlocked: { memory:false, walk:false, tools:false, chatter:false } }; }
+  return WARM;
+}
+function noteInteraction(kind) {
+  return invoke('warm_note', { kind }).then(r => { WARM = r; return r; }).catch(() => null);
+}
+function warmUnlocked(key) {
+  return !!(WARM && WARM.unlocked && WARM.unlocked[key]);
+}
+function warmPhrase(key, fallback) {
+  const w = S && S.warm;
+  if (!w) return fallback;
+  const en = S.settings && S.settings.lang === 'en';
+  return (en && w.phrasesEn && w.phrasesEn[key]) || (w.phrases && w.phrases[key]) || fallback;
+}
 let saveTimer = null;
 let savePending = false;
 /* NFR-PERF-004：皮肤图片 / 音效由主进程按 `$blob` 引用单独存放，前端拿到的仍是完整数据。

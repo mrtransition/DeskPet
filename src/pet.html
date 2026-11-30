@@ -45,7 +45,7 @@ body { cursor: default; }
 .pet.has-img.state-happy .pet-img { animation: pJump .85s ease-in-out 2; }
 .pet.has-img.state-error .pet-img { animation: pShake .5s ease-in-out 2; }
 /* 桌面散步：内置矢量皮肤自带慢走循环；自定义皮肤包需要提供 walk 状态 */
-.pet.has-img.state-walk .pet-img { animation: pWalkBob .42s ease-in-out infinite; }
+.pet.has-img.state-walk .pet-img { animation: pWalkBob .42s steps(4, end) infinite; }
 .pet .p-body, .pet .p-head, .pet .p-ear { fill: var(--fur); }
 .pet .p-belly, .pet .p-paw { fill: var(--belly); }
 .pet .p-ear-in { fill: #F6B6C2; opacity: .55; }
@@ -90,10 +90,10 @@ body { cursor: default; }
 .state-happy .p-sparkle .sp2 { animation: pTwinkle 1.6s .5s ease-in-out infinite; }
 .state-error .pet-root { animation: pShake .5s ease-in-out 2; }
 /* 走路：身体轻微起伏 + 左右摇摆，前爪交替迈步（约 8–12fps 的慢走节奏） */
-.state-walk .pet-root { animation: pWalkBob .42s ease-in-out infinite; }
-.state-walk .p-tail { animation: pTail 1.1s ease-in-out infinite; }
-.state-walk .paw-l { animation: pStep .42s ease-in-out infinite alternate; }
-.state-walk .paw-r { animation: pStep .42s ease-in-out infinite alternate-reverse; }
+.state-walk .pet-root { animation: pWalkBob .42s steps(4, end) infinite; }
+.state-walk .p-tail { animation: pTail 1.1s steps(4, end) infinite; }
+.state-walk .paw-l { animation: pStep .42s steps(2, end) infinite alternate; }
+.state-walk .paw-r { animation: pStep .42s steps(2, end) infinite alternate-reverse; }
 .pet.walk-pause .pet-root,
 .pet.walk-pause .pet-img,
 .pet.walk-pause .p-tail,
@@ -154,6 +154,11 @@ body { cursor: default; }
   display: inline-block; margin-right: 4px; padding: 0 6px; border-radius: 999px;
   background: #f6e3d5; color: #a9541f; font-size: 10px; vertical-align: 1px;
 }
+#miniBubble .mini-no {
+  display: block; margin-top: 4px; padding: 0; border: 0; background: transparent;
+  color: #8a94a3; font-size: 10px; cursor: pointer;
+}
+#miniBubble .mini-no:hover { color: var(--primary); }
 @keyframes mbIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 #miniBubble::after { content: ""; position: absolute; bottom: -5px; left: 22px; width: 10px; height: 10px; background: #fff; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
 </style>
@@ -493,6 +498,7 @@ async function onPetMove(e) {
   const dx = e.clientX - dragInfo.sx, dy = e.clientY - dragInfo.sy;
   if (!dragInfo.moved && Math.hypot(dx, dy) > 6) {
     dragInfo.moved = true;
+    noteInteraction('drag');
     setPetState('drag');
     try { await curWin.startDragging(); } catch (err) { }
     startDragPoll();
@@ -515,6 +521,7 @@ async function onPetUp() {
       try { await invoke('set_dnd', { on: false }); } catch (e) { }
     }
     setPetState('click');
+    noteInteraction('click');
     setTimeout(() => { if (petState === 'click') setPetState('idle'); }, 420);
     if (grown) await shrink();
     try { await invoke('pet_clicked'); } catch (e) { }
@@ -568,6 +575,8 @@ pet.addEventListener('contextmenu', async e => {
   e.preventDefault();
   if (menuOpen) return;
   lastUserAction = Date.now();
+  await refreshWarm();
+  noteInteraction('click');
   if (walking) await stopWalk('menu');
   // 迷你气泡等已让窗口变大时先还原，确保菜单布局以宠物的真实屏幕位置为锚
   if (grown) await shrink();
@@ -622,7 +631,7 @@ pet.addEventListener('contextmenu', async e => {
         await shrink();
         invoke('set_dnd', { on });
       } },
-    { icon: '🚶', label: t('pet.walk'), check: walkCfg().enabled, onClick: async () => {
+    ...(warmUnlocked('walk') ? [{ icon: '🚶', label: t('pet.walk'), check: walkCfg().enabled, onClick: async () => {
         const on = !walkCfg().enabled;
         if (!on) stopWalk('off');
         if (S.settings.walk) S.settings.walk.enabled = on;
@@ -630,7 +639,7 @@ pet.addEventListener('contextmenu', async e => {
         invoke('set_walk_enabled', { on }).catch(() => { });
         if (on && !walkSkinReady()) toast(t('pet.walkNoSkin'), 'warn');
         else toast(on ? t('pet.walkOn') : t('pet.walkOff'), 'ok');
-      } },
+      } }] : []),
     { icon: '🎯', label: t('pet.focus'), check: !!S.settings.focusMode, onClick: async () => {
         const on = !S.settings.focusMode;
         S.settings.focusMode = on;
@@ -780,7 +789,8 @@ async function walkLeg(gen, dir, ticks, stepCss, plan, x, deadline, allowTurn) {
   return { ok: true, x, turned };
 }
 async function walkJourney(gen, info, cfg) {
-  const plan = WalkPath.plan(info, cfg);
+  const perf = (S && S.warm && S.warm.performance) || null;
+  const plan = WalkPath.plan(info, { ...cfg, performance: perf });
   if (!plan) return;
   const startedAt = Date.now();
   // 含一次 1–2s 停顿，整体不超过 15s（设计方案 1.3 的时长上限）
@@ -804,7 +814,7 @@ async function walkJourney(gen, info, cfg) {
 }
 async function walkMaybeStart() {
   if (walking || walkStarting || grown || menuOpen) return;
-  if (!S || !S.settings) return;
+  if (!S || !S.settings || !warmUnlocked('walk')) return;
   const cfg = walkCfg();
   if (!cfg.enabled || S.settings.focusMode || S.settings.dnd) return;
   if (petState !== 'idle' && petState !== 'sleep') return;
@@ -819,7 +829,7 @@ async function walkMaybeStart() {
   try { info = await invoke('pet_walk_info'); }
   catch (e) { walkStarting = false; return; }
   walkStarting = false;
-  if (!info || info.suppressed || !info.enabled) return;
+  if (!info || info.suppressed || info.locked || !info.enabled) return;
   if (petState !== 'idle' && petState !== 'sleep') return;
   walking = true;
   const gen = ++walkGen;
@@ -833,9 +843,11 @@ async function walkMaybeStart() {
 /* ---- 主动搭话 ---- */
 let lastUserAction = Date.now();
 ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { lastUserAction = Date.now(); }, { passive: true }));
-async function showMini(text) {
-  miniBubble.dataset.mode = '';
-  miniBubble.textContent = text;
+async function showMini(text, hintKind) {
+  miniBubble.dataset.mode = 'hint';
+  miniBubble.dataset.hint = hintKind || '';
+  miniBubble.innerHTML = '<span>' + esc(text) + '</span>' +
+    (hintKind ? '<button class="mini-no" type="button">先不用，谢谢</button>' : '');
   miniBubble.classList.add('show');
   await grow();
   clearTimeout(miniTimer);
@@ -850,7 +862,8 @@ async function showContextMini(text, basis) {
   const source = basis && basis.source === 'local-time' ? '本地时间' : '闲置状态';
   miniBubble.dataset.mode = 'context';
   miniBubble.innerHTML = '<span class="ctx-badge">🕒 情境</span>' + esc(text) +
-    '<br><span style="color:#8a94a3">依据：' + esc(source + when) + ' · 点我查看设置 →</span>';
+    '<br><span style="color:#8a94a3">依据：' + esc(source + when) + ' · 点我查看设置 →</span>' +
+    '<button class="mini-no" type="button">先不用，谢谢</button>';
   miniBubble.classList.add('show');
   await grow();
   clearTimeout(miniTimer);
@@ -860,7 +873,18 @@ async function showContextMini(text, basis) {
     await shrink();
   }, 9000);
 }
-miniBubble.addEventListener('click', async () => {
+miniBubble.addEventListener('click', async e => {
+  const noBtn = e.target.closest('.mini-no');
+  if (noBtn) {
+    const kind = miniBubble.dataset.hint || (miniBubble.dataset.mode === 'context' ? 'context' : 'chatter');
+    invoke('hint_dismiss', { kind }).catch(() => { });
+    miniBubble.classList.remove('show');
+    miniBubble.dataset.mode = '';
+    miniBubble.dataset.hint = '';
+    clearTimeout(miniTimer);
+    await shrink();
+    return;
+  }
   const clip = miniBubble.dataset.mode === 'clip';
   const context = miniBubble.dataset.mode === 'context';
   miniBubble.classList.remove('show');
@@ -890,6 +914,11 @@ tListen('reminder-fx', ev => {
 tListen('second-instance', () => setPetState('happy'));
 /* FR-SYS-008：引导完成 / 跳过后的反馈 */
 tListen('guide-finished', () => setPetState('happy'));
+/* 能力解锁只用宠物的小动作表达，不弹「新功能上线」通知 */
+tListen('warm-unlocked', async ev => {
+  await refreshWarm();
+  if (ev.payload && (ev.payload.keys || []).length) setPetState('happy');
+});
 tListen('chatter', ev => {
   const p = ev.payload || {};
   if (p.kind === 'context') {
@@ -898,7 +927,7 @@ tListen('chatter', ev => {
     showContextMini(p.text || '', p.basis || {});
     return;
   }
-  showMini(p.text || '');
+  showMini(p.text || '', p.kind || 'chatter');
 });
 /* P-06：人格切换时播放人格配置的进入动画 */
 tListen('persona-fx', ev => {
@@ -939,6 +968,7 @@ tListen('state-changed', async ev => {
   // 用户在设置页操作时不再继续散步（设置变更本身就意味着交互）
   if (walking && ev.payload && ev.payload.origin === 'settings') stopWalk('settings');
   await loadState();
+  await refreshWarm();
   applySkin(S.settings.skin);
   // 设置变化后重新校验散步条件：关闭散步 / 专注 / 免打扰 / 换到无 walk 皮肤的宠物立刻停下
   if (walking) {
@@ -986,6 +1016,7 @@ tListen('state-reset', async () => {
 /* ---- 启动 ---- */
 (async function init() {
   await loadState();
+  await refreshWarm();
   applyI18n();
   applySkin(S.settings.skin);
   petSc = S.settings.petScale || 1;
@@ -994,6 +1025,17 @@ tListen('state-reset', async () => {
   knownFocusMode = !!S.settings.focusMode;
   if (S.settings.dnd) setPetState('sleep');
   else if (knownFocusMode) setPetState('work');
+  // 很久没见：宠物只是「睡了一觉醒来」，不翻旧账、不显示任何负向提示。
+  const last = WARM && WARM.lastActiveAt ? WARM.lastActiveAt : 0;
+  if (last && Date.now() - last > 3 * 24 * 3600 * 1000) {
+    setPetState('sleep');
+    setTimeout(async () => {
+      if (petState !== 'sleep' || menuOpen || grown) return;
+      setPetState('idle');
+      await showMini(warmPhrase('welcomeBack', '我睡了好久，醒啦。'));
+    }, 1800);
+  }
+  noteInteraction('open');
   // 散步调度器：低频检查是否满足进入条件（默认关闭，需用户在菜单/设置中显式开启）
   setInterval(() => { walkMaybeStart(); }, 5000);
 })();
