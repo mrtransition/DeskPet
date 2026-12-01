@@ -4,11 +4,11 @@
 
 **桌面上养一只 AI 小猫：点击它，就能和任何大模型聊天。**
 
-[![Version](https://img.shields.io/badge/version-2.3.5-3D7FE0?style=flat-square)](#版本历史)
+[![Version](https://img.shields.io/badge/version-2.3.6-3D7FE0?style=flat-square)](#版本历史)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-0078D4?style=flat-square&logo=windows)](#快速开始)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-FFC131?style=flat-square)](https://v2.tauri.app)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34B37F?style=flat-square)](LICENSE)
-[![Size](https://img.shields.io/badge/安装包-15.4_MB-93A3B5?style=flat-square)](#快速开始)
+[![Size](https://img.shields.io/badge/安装包-15.5_MB-93A3B5?style=flat-square)](#快速开始)
 
 透明置顶 · 托盘常驻 · 多模型接入 · 密钥零泄露 · 数据全程本地
 
@@ -55,7 +55,7 @@ DeskPet 是一款基于 **Tauri v2** 的 Windows 桌面宠物应用：一只透�
 无需构建，下载即用：
 
 1. 打开本仓库 [`dist/`](dist) 目录，下载两个文件：
-   - `DeskPet.exe`（15.4 MB，主程序 v2.3.5）
+   - `DeskPet.exe`（15.5 MB，主程序 v2.3.6）
    - `WebView2Loader.dll`（0.15 MB，引导库）
 2. 将两个文件放入**同一文件夹**，双击 `DeskPet.exe`
 
@@ -190,6 +190,18 @@ cargo build --release --target x86_64-pc-windows-gnu --manifest-path src-tauri/C
 ## 📋 版本历史
 
 <details open>
+<summary><b>v2.3.6</b> — 桌面散步、暖科技与 3×3 九态</summary>
+
+- **桌面散步（walk）**：新增第九态，低频小幅移动窗口（200ms / 约 3px 步进、边缘掉头）；专注 / 免打扰 / 全屏 / 交互立即叫停；设置与托盘可开关，默认关闭。
+- **3×3 九态单图**：动作扩到 9 个（含走路图），单图按 3 列 × 3 行按行读取，逐格裁留白、统一画布、底边对齐；新增示例素材与复算脚本。
+- **暖科技渐进解锁**：walk / 记忆 / 工具 / 主动搭话随默契分阶段出现，不发通知、不展示进度；对话去技术化（无状态码、断网兜底、提醒改第一人称），设置首屏收敛到 6 项。
+- **散步平滑与多显示器（P2）**：前端缓动补偿把 200ms 跳变缝成连续移动；每步刷新落点显示器工作区、混合 DPI 步长归一化；新增默契小动作 6 阶段。
+- **修复**：每 12 秒抛 `walkingStarting is not defined` 的运行时错误（因资源编译进 exe，**升级必须替换 `DeskPet.exe`**）；混合 DPI 步长漂移；`walk` 缺失被 `idle` 顶替的假走路。
+- **测试**：`cargo test` 92 passed。详见 [`docs/releases/v2.3.6.md`](docs/releases/v2.3.6.md)。
+
+</details>
+
+<details>
 <summary><b>v2.3.5</b> — 提醒补发策略</summary>
 
 - **补发一次（FR-REM-008）**：重启或休眠恢复后，错过的同一提醒最多播报一次，不会重复打扰。

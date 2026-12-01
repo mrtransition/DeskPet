@@ -70,6 +70,11 @@ function noteInteraction(kind) {
 function warmUnlocked(key) {
   return !!(WARM && WARM.unlocked && WARM.unlocked[key]);
 }
+/* 默契小动作单独一组：与「能力解锁」分开，避免后端门控误用；
+   未取到成长档案时一律视为未解锁，保证解锁前动作不出现。 */
+function warmGesture(key) {
+  return !!(WARM && WARM.gestures && WARM.gestures[key]);
+}
 function warmPhrase(key, fallback) {
   const w = S && S.warm;
   if (!w) return fallback;
@@ -329,6 +334,10 @@ function deleteCustomSkin(id) {
   return { ok: true, fellBack: wasActive, name };
 }
 
+// 九态模型：8 个日常状态 + 第 9 态 walk（走路图，来自 3×3 单图的最后一格）。
+// 历史单图形象没有独立走路帧，升级为皮肤包时不映射 walk，避免「待机图在滑动」的假走路。
+const SKIN_CORE_STATES = ['idle', 'drag', 'click', 'talk', 'sleep', 'work', 'happy', 'error'];
+
 // 由单图条目临时生成一个皮肤包结构（不改动条目本身，供命名 / 导出预览使用）
 function draftPackOf(entry) {
   if (!entry) return null;
@@ -339,7 +348,7 @@ function draftPackOf(entry) {
     const stem = String(entry.name || 'custom-skin').replace(/\.[^.]+$/, '').replace(/[\/:*?"<>|]/g, '') || 'custom-skin';
     const fileName = stem + '.' + ext;
     const states = {};
-    ['idle', 'drag', 'click', 'talk', 'sleep', 'work', 'happy', 'error'].forEach(st => { states[st] = fileName; });
+    SKIN_CORE_STATES.forEach(st => { states[st] = fileName; });
     return { name: entry.name || '我的皮肤', version: '1.0', states, group: {}, files: { [fileName]: entry.data }, sounds: {}, ts: entry.ts || Date.now(), trim: entry.trim || null };
   }
   return entry.pack || null;
@@ -348,14 +357,14 @@ function draftPackOf(entry) {
 function packOfEntry(entry) {
   if (!entry) return null;
   if (entry.type === 'pack') return entry.pack || null;
-  // Codex 宠物不做「八态 → 单包」升级，直接返回空（维护工具走 Codex 分支）
+  // Codex 宠物不做「核心态 → 单包」升级，直接返回空（维护工具走 Codex 分支）
   if (!entry.pack && entry.data) {
     const m = /^data:image\/(gif|webp|png|apng)/i.exec(entry.data);
     const ext = m ? (m[1].toLowerCase() === 'apng' ? 'png' : m[1].toLowerCase()) : 'png';
     const stem = String(entry.name || 'custom-skin').replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '') || 'custom-skin';
     const fileName = stem + '.' + ext;
     const states = {};
-    ['idle', 'drag', 'click', 'talk', 'sleep', 'work', 'happy', 'error'].forEach(st => { states[st] = fileName; });
+    SKIN_CORE_STATES.forEach(st => { states[st] = fileName; });
     entry.pack = { name: entry.name || '我的皮肤', version: '1.0', states, group: {}, files: { [fileName]: entry.data }, sounds: {}, ts: entry.ts || Date.now(), trim: entry.trim || null };
     // 单图条目升级为皮肤包条目：运行时快照才能取到 contextSkin / 逐状态图
     entry.type = 'pack';

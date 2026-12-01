@@ -120,7 +120,7 @@ const DEFAULT_STATE: &str = r##"{
   "stats": {"requests": 0, "tokensIn": 0, "tokensOut": 0},
   "warm": {
     "profile": {"days": [], "interactions": 0, "lastActiveAt": 0},
-    "thresholds": {"memory": 6, "walk": 10, "tools": 14, "chatter": 18},
+    "thresholds": {"memory": 6, "walk": 10, "tools": 14, "chatter": 18, "gestureBlink": 2, "gesturePat": 4, "gestureStretch": 7, "gestureYawn": 11, "gesturePaw": 15, "gestureLook": 20},
     "phrases": {
       "thinking": "我在想呀…",
       "tool": "我帮你看看～",
@@ -151,7 +151,7 @@ const DEFAULT_STATE: &str = r##"{
       "privacy": "What you say stays in this little room; I won't carry it around.",
       "welcomeBack": "I slept for ages — I'm awake now."
     },
-    "performance": {"tickMs": 200, "stepPx": 3, "walkFps": 10, "idleCpu": 2, "walkCpu": 5}
+    "performance": {"tickMs": 200, "stepPx": 3, "walkFps": 10, "walkEasing": true, "idleCpu": 2, "walkCpu": 5}
   }
 }"##;
 
@@ -892,13 +892,29 @@ fn warm_unlocks(st: &Value) -> Value {
             "memory": th("memory", 6),
             "walk": th("walk", 10),
             "tools": th("tools", 14),
-            "chatter": th("chatter", 18)
+            "chatter": th("chatter", 18),
+            "gestureBlink": th("gestureBlink", 2),
+            "gesturePat": th("gesturePat", 4),
+            "gestureStretch": th("gestureStretch", 7),
+            "gestureYawn": th("gestureYawn", 11),
+            "gesturePaw": th("gesturePaw", 15),
+            "gestureLook": th("gestureLook", 20)
         },
         "unlocked": {
             "memory": result("memory", 6),
             "walk": result("walk", 10),
             "tools": result("tools", 14),
             "chatter": result("chatter", 18)
+        },
+        // 默契小动作单独成组：分阶段出现，解锁前完全不出现。
+        // 不发通知、不做数据展示，只通过宠物行为让用户感知。
+        "gestures": {
+            "blink": result("gestureBlink", 2),
+            "pat": result("gesturePat", 4),
+            "stretch": result("gestureStretch", 7),
+            "yawn": result("gestureYawn", 11),
+            "paw": result("gesturePaw", 15),
+            "look": result("gestureLook", 20)
         }
     })
 }
@@ -4544,9 +4560,13 @@ const SKIN_MAX_ZIP: usize = 128 * 1024 * 1024;
 const SKIN_MAX_FILE: u64 = 64 * 1024 * 1024;
 const SKIN_MAX_TOTAL: u64 = 256 * 1024 * 1024;
 const SKIN_MAX_ENTRIES: usize = 200;
-const SKIN_STATES: [&str; 8] = ["idle", "drag", "click", "talk", "sleep", "work", "happy", "error"];
-// 「桌面散步」是可选的第九态：皮肤包显式提供 walk 才映射，缺失时不回退到 idle，
-// 这样没有行走帧的皮肤不会出现「滑动待机图」的假动画（见设计方案 5.1）。
+// 九个动作：8 个日常状态 + 第九态 walk（走路图，来自 3×3 单图最后一格 / skin.json states.walk）。
+const SKIN_STATES: [&str; 9] = ["idle", "drag", "click", "talk", "sleep", "work", "happy", "error", "walk"];
+// 历史 Codex 契约与旧皮肤包只有 8 个日常状态；仅供测试中的兼容 / 导出往返校验使用，
+// 生产构建不引用，因此加 cfg(test) 避免 release 下产生 dead_code 警告。
+#[cfg(test)]
+const SKIN_CORE_STATES: [&str; 8] = ["idle", "drag", "click", "talk", "sleep", "work", "happy", "error"];
+// walk 缺失或引用失效时不回退 idle，避免「待机图在滑动」的假走路（见散步方案 5.1）。
 const SKIN_WALK_STATE: &str = "walk";
 
 fn mime_of(name: &str) -> Option<&'static str> {
@@ -4620,7 +4640,8 @@ fn read_skin_zip(raw: &[u8]) -> Result<Value, String> {
     if name.is_empty() {
         return Err("skin.json 缺少 name".into());
     }
-    // 状态机配置：states 里的文件名必须真实存在于包内，否则该状态回退到 idle
+    // 状态机配置：states 里的文件名必须真实存在于包内，否则该状态回退到 idle；
+    // 第九态 walk 例外——必须显式提供走路图，缺失时保持缺失而不回退。
     let mut states: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     let src_states = manifest["states"].as_object().cloned().unwrap_or_default();
     let fallback = if files.contains_key("idle.png") {
@@ -4635,20 +4656,12 @@ fn read_skin_zip(raw: &[u8]) -> Result<Value, String> {
             .map(|s| s.rsplit('/').next().unwrap_or(s).to_string());
         let pick = match key {
             Some(k) if files.contains_key(&k) => k,
+            _ if st == SKIN_WALK_STATE => String::new(),
             _ => fallback.clone(),
         };
         if !pick.is_empty() {
             states.insert(st.to_string(), pick);
         }
-    }
-    // walk 只在 manifest 明确声明且文件存在时加入；不参与 idle 回退
-    let walk_pick = src_states
-        .get(SKIN_WALK_STATE)
-        .and_then(|v| v.as_str())
-        .map(|s| s.rsplit('/').next().unwrap_or(s).to_string())
-        .filter(|k| files.contains_key(k));
-    if let Some(k) = walk_pick {
-        states.insert(SKIN_WALK_STATE.to_string(), k);
     }
     if states.is_empty() {
         return Err("皮肤包里没有任何图片资源".into());
@@ -4682,7 +4695,7 @@ fn read_skin_zip(raw: &[u8]) -> Result<Value, String> {
 //   行序固定：0 idle(6) / 1 running-right(8) / 2 running-left(8) / 3 waving(4) /
 //             4 jumping(5) / 5 failed(8) / 6 waiting(6) / 7 running(6) / 8 review(6)
 //   导入时按行拆帧（SVG 图集用 viewBox 裁切，等价于无损切片），渲染层按该行的
-//   帧时长逐帧播放；导出时把 DeskPet 八态重新拼回 8×9 契约图集。
+//   帧时长逐帧播放；导出时把 DeskPet 日常状态重新拼回 8×9 契约图集。
 const CODEX_CELL_W: u32 = 192;
 const CODEX_CELL_H: u32 = 208;
 const CODEX_COLS: u32 = 8;
@@ -5370,7 +5383,7 @@ fn codex_read_atlas(
     Ok(())
 }
 
-// Codex 行 -> DeskPet 八态：同义动作合并，缺失状态由前端回退 idle
+// Codex 行 -> DeskPet 日常状态：同义动作合并，缺失状态由前端回退 idle
 fn codex_state_map(available: &[usize]) -> serde_json::Map<String, Value> {
     let mut map = serde_json::Map::new();
     let has = |row: usize| available.contains(&row);
@@ -5538,7 +5551,7 @@ fn read_codex_zip(raw: &[u8]) -> Result<Value, String> {
     }))
 }
 
-// DeskPet -> Codex 导出：Codex 来源按原帧还原，其余来源按八态映射回填契约行
+// DeskPet -> Codex 导出：Codex 来源按原帧还原，其余来源按状态映射回填契约行
 fn codex_export_pack(pack: &Value) -> Result<(String, String, Vec<u8>), String> {
     let files = pack["files"].as_object().ok_or("皮肤包没有图片资源")?;
     let raw_frames: std::collections::BTreeMap<(usize, usize), String> = pack["frames"]
@@ -5596,7 +5609,7 @@ fn codex_export_pack(pack: &Value) -> Result<(String, String, Vec<u8>), String> 
                 None => break,
             }
         }
-        // 3) 非 Codex 来源：从 DeskPet 八态映射回契约行（等比缩放 + 贴底）。
+        // 3) 非 Codex 来源：从 DeskPet 状态映射回契约行（等比缩放 + 贴底）。
         //    DeskPet 皮肤包是「一状态一图」，整行复制同一张，保证每行帧数符合契约。
         if pack["format"].as_str() != Some("codex") {
             if let Some(cell) = codex_cell_from_state(pack, name) {
@@ -5706,7 +5719,7 @@ fn codex_cell_rgba(img: &PngImage) -> Vec<u8> {
     out
 }
 
-// 八态 -> 行：talk 优先取 waiting 语义（同一动作），其余按行名直取
+// 状态 -> 行：talk 优先取 waiting 语义（同一动作），其余按行名直取
 fn codex_cell_from_state(pack: &Value, row_name: &str) -> Option<Vec<u8>> {
     let files = pack["files"].as_object()?;
     let state = match row_name {
@@ -5857,10 +5870,10 @@ fn skin_zip_bytes(pack: &Value) -> Result<Vec<u8>, String> {
     let sounds = pack["sounds"].as_object();
     let states = pack["states"].as_object();
 
-    // 只导出标准八态（外加可选的 walk）中真实存在的映射，避免把损坏的引用写进新包
+    // 只导出九个标准状态中真实存在的映射，避免把损坏的引用写进新包
     let mut state_map = serde_json::Map::new();
     if let Some(states) = states {
-        for st in SKIN_STATES.iter().copied().chain(std::iter::once(SKIN_WALK_STATE)) {
+        for st in SKIN_STATES {
             let Some(name) = states.get(st).and_then(|v| v.as_str()) else {
                 continue;
             };
@@ -6169,11 +6182,19 @@ fn pet_walk_move(
     let nx = pos.x + step_x;
     let ny = pos.y + step_y;
     let (x, y) = place_pet(&pet, nx, ny, size.width as i32, size.height as i32);
+    // P2 多显示器：带回落点所在显示器的实时工作区与 dpi。前端每步据此刷新掉头
+    // 边界，并按 dpi 归一化下一步的 CSS 步长；跨屏后不会沿用起步时的旧边界。
+    let dpi_now = sf(&pet);
+    let w = size.width as i32;
+    let work = work_area_at(x + w / 2, y + size.height as i32 / 2);
     Ok(json!({
         "stop": false,
         "clamped": x != nx || y != ny,
         "x": x,
         "y": y,
+        "dpi": dpi_now,
+        "minX": work.left,
+        "maxX": (work.right - w).max(work.left),
     }))
 }
 
@@ -8120,6 +8141,15 @@ mod tests {
             assert_eq!(clamp_to_work_area(inside_x, inside_y, w, h), (inside_x, inside_y));
         }
 
+        // P2 多显示器：工作区边界不能因窗口过大而反转成负范围，否则散步会在原地抖动
+        #[test]
+        fn work_area_bounds_never_invert_for_oversized_window() {
+            let work = work_area_at(960, 500);
+            let w = (work.right - work.left) + 400;
+            let (x, _) = clamp_to_work_area(work.left + 100, work.top, w, 100);
+            assert_eq!(x, work.left, "窗口比工作区还宽时应贴左，而不是产生负范围");
+        }
+
         fn rem(id: &str, due: i64, rule: &str) -> Value {
             json!({"id": id, "content": id, "due": due, "rule": rule, "enabled": true})
         }
@@ -8368,6 +8398,45 @@ mod tests {
             assert!(!warm_unlocked(&st, "walk"));
         }
 
+        // 暖科技 P2：默契小动作分阶段解锁，解锁前不出现，久别不回退，阈值可配
+        #[test]
+        fn warm_gestures_unlock_in_stages_without_regression() {
+            let mut st = default_state();
+            let g0 = warm_unlocks(&st)["gestures"].clone();
+            for k in ["blink", "pat", "stretch", "yawn", "paw", "look"] {
+                assert!(!g0[k].as_bool().unwrap_or(false), "{} 不应在初始解锁", k);
+            }
+
+            // score = 1 天 * 3 + 互动 10 / 5 = 5：只解锁最早的两个
+            st["warm"]["profile"]["days"] = json!(["2026-11-20"]);
+            st["warm"]["profile"]["interactions"] = json!(10);
+            let g1 = warm_unlocks(&st)["gestures"].clone();
+            assert!(g1["blink"].as_bool().unwrap());
+            assert!(g1["pat"].as_bool().unwrap());
+            assert!(!g1["stretch"].as_bool().unwrap());
+            assert!(!g1["look"].as_bool().unwrap());
+
+            // score = 3 天 * 3 + 互动 60 / 5 = 21：六个动作全部可用
+            st["warm"]["profile"]["days"] = json!(["2026-11-20", "2026-11-21", "2026-11-25"]);
+            st["warm"]["profile"]["interactions"] = json!(60);
+            let g2 = warm_unlocks(&st)["gestures"].clone();
+            for k in ["blink", "pat", "stretch", "yawn", "paw", "look"] {
+                assert!(g2[k].as_bool().unwrap_or(false), "{} 应已解锁", k);
+            }
+
+            // 一周不来只让进度停住：分数与已解锁动作都不回退
+            let score = warm_unlocks(&st)["score"].as_u64().unwrap();
+            st["warm"]["profile"]["lastActiveAt"] = json!(1);
+            assert_eq!(warm_unlocks(&st)["score"].as_u64().unwrap(), score);
+            for k in ["blink", "pat", "stretch", "yawn", "paw", "look"] {
+                assert!(warm_unlocks(&st)["gestures"][k].as_bool().unwrap(), "{} 不应回退", k);
+            }
+
+            // 阈值可配：抬高后该动作不再满足条件
+            st["warm"]["thresholds"]["gestureLook"] = json!(9999);
+            assert!(!warm_unlocks(&st)["gestures"]["look"].as_bool().unwrap());
+        }
+
         #[test]
         fn warm_progress_survives_frontend_snapshot() {
             let mut st = default_state();
@@ -8597,7 +8666,7 @@ mod codex_contract_tests {
         let rows = pack["rows"].as_array().unwrap();
         assert_eq!(rows[0]["frames"], 6);
         assert_eq!(rows[3]["frames"], 4);
-        // 八态映射：running -> work，waiting -> talk，failed -> error
+        // 状态映射：running -> work，waiting -> talk，failed -> error
         assert_eq!(pack["states"]["idle"], "idle");
         assert_eq!(pack["states"]["work"], "running");
         assert_eq!(pack["states"]["talk"], "waiting");
@@ -8671,7 +8740,7 @@ mod codex_contract_tests {
         let img = png_decode(&png).unwrap();
         assert_eq!((img.width, img.height), (1536, 1872));
         // 往返后像素保持一致（含未使用列的透明）
-        // 导出时错误地走了八态回填（第 2 列）而非原始帧
+        // 导出时错误地走了状态回填（第 2 列）而非原始帧
         assert_eq!(img.pixel(0, 0), [30, 60, 120, 255]);
         assert_eq!(img.pixel(6 * CODEX_CELL_W + 10, 10)[3], 0);
     }
@@ -8721,14 +8790,15 @@ mod codex_contract_tests {
             assert_eq!(pack["states"]["idle"], "idle.png");
             // 条目里写 ../ 也只取 basename，无法逃出包外
             assert_eq!(pack["states"]["happy"], "happy.png");
-            // 未在 states 中声明的状态回退到 idle
+            // 未在 states 中声明的日常状态回退到 idle，第九态 walk 保持缺失
             assert_eq!(pack["states"]["talk"], "idle.png");
+            assert!(pack["states"]["walk"].is_null());
             assert!(pack["files"]["idle.png"].as_str().unwrap().starts_with("data:image/png;base64,"));
             assert!(pack["sounds"]["ding.ogg"].as_str().unwrap().starts_with("data:audio/ogg;base64,"));
             assert!(read_skin_zip(b"not a zip").is_err());
         }
 
-        // 桌面散步 P1：walk 是可选第九态，提供时全程保留，缺失时不能被 idle 顶替
+        // 九态模型：walk 是第九态，3×3 单图 / 皮肤包提供时全程保留，缺失时不能被 idle 顶替
         #[test]
         fn skin_pack_walk_state_roundtrips_without_idle_fallback() {
             let png: &[u8] = b"PNGDATA";
@@ -8754,6 +8824,30 @@ mod codex_contract_tests {
                 ("idle.png", png),
             ]);
             assert!(read_skin_zip(&broken).unwrap()["states"]["walk"].is_null());
+        }
+
+        // 3×3 九态单图落库后的皮肤包：九个状态（含第 9 格 walk）必须完整往返
+        #[test]
+        fn skin_pack_parses_nine_states_from_3x3_sheet() {
+            let png: &[u8] = b"PNGDATA";
+            let manifest = r#"{"name":"九态小猫","version":"1.0","states":{"idle":"idle.png","drag":"drag.png","click":"click.png","talk":"talk.png","sleep":"sleep.png","work":"work.png","happy":"happy.png","error":"error.png","walk":"walk.png"}}"#;
+            let entries: Vec<(&str, &[u8])> = vec![
+                ("skin.json", manifest.as_bytes()),
+                ("idle.png", png), ("drag.png", png), ("click.png", png),
+                ("talk.png", png), ("sleep.png", png), ("work.png", png),
+                ("happy.png", png), ("error.png", png), ("walk.png", png),
+            ];
+            let zip = build_zip(&entries);
+            let pack = read_skin_zip(&zip).unwrap();
+            assert_eq!(pack["states"].as_object().unwrap().len(), 9);
+            for st in SKIN_STATES {
+                assert!(pack["states"][st].as_str().is_some(), "状态 {} 缺失", st);
+            }
+            assert_eq!(pack["states"]["walk"], "walk.png");
+            let again = read_skin_zip(&skin_zip_bytes(&pack).unwrap()).unwrap();
+            assert_eq!(again["states"].as_object().unwrap().len(), 9);
+            assert_eq!(again["states"]["walk"], "walk.png");
+            assert_eq!(again["files"].as_object().unwrap().len(), 9);
         }
 
         #[test]
@@ -8888,7 +8982,7 @@ mod codex_contract_tests {
             let raw = std::fs::read(path).unwrap();
             let pack = read_skin_zip(&raw).unwrap();
             assert_eq!(pack["name"], "圆头小猫");
-            for st in SKIN_STATES {
+            for st in SKIN_CORE_STATES {
                 assert!(
                     pack["states"][st].as_str().map(|f| !f.is_empty()).unwrap_or(false),
                     "状态 {} 缺失",
@@ -8911,8 +9005,8 @@ mod codex_contract_tests {
             assert_eq!(rows.len(), 1);
             assert!(pack["files"]["spritesheet.webp"].as_str().unwrap().starts_with("data:image/webp;base64,"));
             assert_eq!(pack["states"]["idle"], "idle");
-            // 八态齐全（缺行的状态仍由前端回退到 idle 行）
-            for st in SKIN_STATES {
+            // 日常状态齐全（缺行的状态仍由前端回退到 idle 行）
+            for st in SKIN_CORE_STATES {
                 assert!(pack["states"][st].as_str().is_some(), "状态 {} 未映射", st);
             }
         }
@@ -8960,7 +9054,7 @@ mod codex_contract_tests {
             let zipped = skin_zip_bytes(&pack).unwrap();
             let again = read_skin_zip(&zipped).unwrap();
             assert_eq!(again["name"], "圆头小猫");
-            for st in SKIN_STATES {
+            for st in SKIN_CORE_STATES {
                 assert!(again["states"][st].as_str().is_some(), "状态 {} 丢失", st);
             }
             assert_eq!(again["files"].as_object().unwrap().len(), 8);
@@ -8984,10 +9078,15 @@ mod codex_contract_tests {
                          "id=\"codexPetFile\"", "id=\"skinFile\""] {
                 assert!(!html.contains(gone), "已屏蔽的导入入口仍在页面中：{gone}");
             }
-            // 保留的导入入口：八态单图与皮肤包
+            // 保留的导入入口：九态单图与皮肤包
             for kept in ["id=\"skinSheetPick\"", "id=\"skinPackPick\""] {
                 assert!(html.contains(kept), "保留的导入入口丢失：{kept}");
             }
+            // 当前契约：图片导入统一 3×3 九宫格（9 个动作，第 9 格为 walk 走路图）
+            assert!(html.contains("NINE_STATE_SHEET"), "九态单图切割常量缺失");
+            assert!(html.contains("cols: 3") && html.contains("rows: 3"), "九态单图不再是 3×3");
+            assert!(html.contains("'error', 'talk', 'walk'"), "第 9 格 walk 缺失");
+            assert!(!html.contains("4×2") && !html.contains("EIGHT_STATE_SHEET"), "仍残留旧的 4×2 八态切割");
             // 兜底：旧渲染层若仍投递文件，不得再调用主进程解包
             assert!(!html.contains("invoke('codex_pet_import'"), "Codex 导入调用未移除");
             assert!(!html.contains("type: 'image', name: f.name"), "单张图片导入写入皮肤库的流程未移除");

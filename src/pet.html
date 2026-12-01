@@ -99,6 +99,69 @@ body { cursor: default; }
 .pet.walk-pause .p-tail,
 .pet.walk-pause .paw-l,
 .pet.walk-pause .paw-r { animation-play-state: paused; }
+/* 默契小动作（暖科技 P2）：随默契值分阶段出现，不弹通知、不展示数据。
+   内置矢量皮肤按部位做微动画；单图 / 皮肤包退回整体微动，不破坏自定义素材。 */
+.pet.gest-blink .p-eye { animation: pBlinkQuick .28s ease; }
+.pet.gest-pat .pet-root { animation: pNuzzle .8s ease; }
+.pet.gest-pat .p-blush { opacity: 1; }
+.pet.gest-stretch .pet-root { animation: pStretch 1.15s ease; }
+.pet.gest-yawn .pet-root { animation: pYawn 1.05s ease; }
+.pet.gest-yawn .p-mouth-open { display: block; animation: pYawnMouth 1.05s ease; }
+.pet.gest-yawn .p-mouth { display: none; }
+.pet.gest-paw .paw-r { animation: pPawReach .9s ease; }
+.pet.gest-look .pet-root { animation: pLookAround 2.2s ease; }
+.pet.has-img.gest-blink .pet-img { animation: pSquint .28s ease; }
+.pet.has-img.gest-pat .pet-img { animation: pNuzzleImg .8s ease; }
+.pet.has-img.gest-stretch .pet-img { animation: pStretchImg 1.15s ease; }
+.pet.has-img.gest-yawn .pet-img { animation: pYawnImg 1.05s ease; }
+.pet.has-img.gest-paw .pet-img { animation: pBob .9s ease; }
+.pet.has-img.gest-look .pet-img { animation: pLookImg 2.2s ease; }
+.paw-l, .paw-r { transform-box: fill-box; transform-origin: center; }
+@keyframes pBlinkQuick { 0%, 100% { transform: scaleY(1); } 45% { transform: scaleY(.1); } }
+@keyframes pSquint { 0%, 100% { transform: scaleY(1); } 45% { transform: scaleY(.82); } }
+@keyframes pNuzzle {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30% { transform: translateY(2px) rotate(-4deg); }
+  60% { transform: translateY(1px) rotate(3deg); }
+}
+@keyframes pNuzzleImg {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30% { transform: translateY(2px) rotate(-3deg); }
+  60% { transform: translateY(1px) rotate(2deg); }
+}
+@keyframes pStretch {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  40% { transform: translateY(-2px) scaleY(1.12); }
+  70% { transform: translateY(0) scaleY(.96); }
+}
+@keyframes pStretchImg {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  40% { transform: translateY(-2px) scaleY(1.08); }
+  70% { transform: translateY(0) scaleY(.97); }
+}
+@keyframes pYawn {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(1.08) translateY(-1px); }
+}
+@keyframes pYawnImg {
+  0%, 100% { transform: scaleY(1); }
+  45% { transform: scaleY(1.06) translateY(-1px); }
+}
+@keyframes pYawnMouth { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.5); } }
+@keyframes pPawReach {
+  0%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(4px, -4px); }
+}
+@keyframes pLookAround {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  60% { transform: translateX(4px); }
+}
+@keyframes pLookImg {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  60% { transform: translateX(3px); }
+}
 @keyframes pWalkBob {
   0%, 100% { transform: translateY(0) rotate(-1.5deg); }
   25% { transform: translateY(-2px) rotate(0deg); }
@@ -521,6 +584,8 @@ async function onPetUp() {
       try { await invoke('set_dnd', { on: false }); } catch (e) { }
     }
     setPetState('click');
+    // 摸头回应：解锁后点击不再只是「被捏一下」，会多蹭两下再回位
+    if (warmGesture('pat')) playGesture('gest-pat', 850);
     noteInteraction('click');
     setTimeout(() => { if (petState === 'click') setPetState('idle'); }, 420);
     if (grown) await shrink();
@@ -709,6 +774,36 @@ let walkPaused = false;
 let idleCycleWalks = 0;
 let lastWalkEnd = 0;
 let knownFocusMode = false;
+/* P2 平滑增强：窗口每 tickMs 跳一小步，前端精灵在跳变瞬间向反方向偏移同样距离，
+   再于同样时长内线性回到 0，把「台阶」缝成连续移动（设计方案 2.3）。
+   动画只作用于 .pet 的 transform，与内层 pet-root / pet-img 的行走帧动画互不干扰。 */
+let walkEasingAnim = null;
+function walkEasingOn() {
+  const perf = S && S.warm ? S.warm.performance : null;
+  return !perf || perf.walkEasing !== false;
+}
+function stopWalkEasing() {
+  if (walkEasingAnim) {
+    try { walkEasingAnim.cancel(); } catch (e) { }
+    walkEasingAnim = null;
+  }
+  pet.style.transform = '';
+}
+function playWalkEasing(dir, movedCss, tickMs) {
+  // #stage 带 scale(petSc)，精灵的 translateX 会被同倍放大，easing() 内已折算
+  const e = WalkPath.easing(dir, movedCss, tickMs, { scale: petSc });
+  if (!walkEasingOn() || !e.enabled || typeof pet.animate !== 'function') {
+    stopWalkEasing();
+    return;
+  }
+  stopWalkEasing();
+  try {
+    walkEasingAnim = pet.animate(
+      [{ transform: 'translateX(' + e.offsetPx.toFixed(3) + 'px)' }, { transform: 'translateX(0px)' }],
+      { duration: e.durationMs, easing: 'linear' }
+    );
+  } catch (err) { walkEasingAnim = null; }
+}
 
 function walkCfg() {
   const d = S && S.settings ? S.settings.walk : null;
@@ -722,8 +817,8 @@ function walkCfg() {
     distance: ['short', 'medium', 'long'].includes(d.distance) ? d.distance : 'medium',
   };
 }
-// 没有行走动画的皮肤不参与散步：内置矢量皮肤自带 walk；皮肤包需显式提供；
-// 单图 / GIF 形象按设计回退为仅 idle 行为。
+// 没有行走动画的皮肤不参与散步：内置矢量皮肤自带 walk；3×3 九态单图与皮肤包
+// 在第 9 格 / states.walk 显式提供走路图；历史单图 / GIF 形象回退为仅 idle 行为。
 function walkSkinReady() {
   const pack = S && S.settings ? S.settings.skinPack : null;
   if (pack && pack.format === 'codex' && (pack.rows || []).length) {
@@ -746,6 +841,7 @@ async function stopWalk(reason) {
   walkGen++;
   walkPaused = false;
   pet.classList.remove('walk-pause');
+  stopWalkEasing();
   lastWalkEnd = Date.now();
   if (petState === 'walk') setPetState('idle', { force: true });
   // 散步过程中 onMoved 不落盘，结束时统一保存最终位置。
@@ -756,31 +852,51 @@ async function stopWalk(reason) {
 // 反向继续而不是硬停，一次散步最多掉头一次。返回 { ok, x, turned }。
 async function walkLeg(gen, dir, ticks, stepCss, plan, x, deadline, allowTurn) {
   let turned = false;
+  let curDpi = plan.dpi;
   for (let i = 0; i < ticks; i++) {
     if (gen !== walkGen || !walking || Date.now() >= deadline) return { ok: false, x, turned };
     await sleep(plan.tickMs);
     if (gen !== walkGen || !walking || Date.now() >= deadline) return { ok: false, x, turned };
+    // 混合 DPI：后端按「当前窗口 dpi」把 CSS 步长换成物理像素，这里按起步 dpi
+    // 归一化后再传，换到另一台缩放不同的显示器时物理步长不会忽快忽慢。
+    const dxCss = WalkPath.stepFor(stepCss, plan.dpi, curDpi);
     let r;
-    try { r = await invoke('pet_walk_move', { dx: dir * stepCss, dy: 0 }); }
+    try { r = await invoke('pet_walk_move', { dx: dir * dxCss, dy: 0 }); }
     catch (e) { return { ok: false, x, turned }; }
     if (gen !== walkGen || !walking) return { ok: false, x, turned };
     if (r.stop) { stopWalk(r.reason || 'suppressed'); return { ok: false, x, turned }; }
     const nx = Number(r.x);
     if (!Number.isFinite(nx)) return { ok: false, x, turned };
+    curDpi = Math.max(0.25, Number(r.dpi) || curDpi);
+    // P2 多显示器：每步用落点所在显示器的实时工作区刷新边界，不沿用起步时的旧边界。
+    // 只改边界字段，保留 plan.dpi 作为起步基准，否则混合 DPI 归一化会失去参照。
+    if (Number.isFinite(Number(r.minX)) && Number.isFinite(Number(r.maxX))) {
+      const b = WalkPath.bounds(Number(r.minX), Number(r.maxX), curDpi);
+      plan.minX = b.minX;
+      plan.maxX = b.maxX;
+      plan.edge = b.edge;
+      plan.margin = b.margin;
+    }
+    const movedCss = Math.abs(nx - x) / curDpi;
+    if (movedCss > 0.01) playWalkEasing(nx >= x ? 1 : -1, movedCss, plan.tickMs);
+    else stopWalkEasing();
     if (r.clamped || nx === x) {
       if (allowTurn && !turned) {
         const t = WalkPath.turn(nx, dir, plan, true, turned);
         if (t.turned) {
           turned = true; dir = t.dir; x = nx;
+          stopWalkEasing();
           await sleep(300);  // 掉头时短暂停脚，比瞬间反向更自然
           continue;
         }
       }
+      stopWalkEasing();
       return { ok: true, x: nx, turned };  // 路径自然结束，不算异常
     }
     const t = WalkPath.turn(nx, dir, plan, false, turned);
     if (t.turned) {
       turned = true; dir = t.dir; x = nx;
+      stopWalkEasing();
       await sleep(300);
       continue;
     }
@@ -800,6 +916,7 @@ async function walkJourney(gen, info, cfg) {
   if (!first.ok || gen !== walkGen) return;
   x = first.x;
   // 到达目标点 / 边缘掉头后停顿 1–2 秒（走路动画暂停，看起来在喘口气）
+  stopWalkEasing();
   walkPaused = true;
   pet.classList.add('walk-pause');
   await sleep(1000 + Math.random() * 900);
@@ -824,6 +941,7 @@ async function walkMaybeStart() {
   if (now - lastUserAction < idleMs) return;
   if (lastWalkEnd && now - lastWalkEnd < idleMs) return;
   if (!walkSkinReady()) return;
+  clearGesture();   // 小动作与散步互斥，避免两套微动画叠加
   walkStarting = true;
   let info;
   try { info = await invoke('pet_walk_info'); }
@@ -838,6 +956,43 @@ async function walkMaybeStart() {
   try { await walkJourney(gen, info, cfg); }
   catch (e) { reportClientError('散步中断', e); }
   if (gen === walkGen) stopWalk('done');
+}
+
+/* ---- 默契小动作（暖科技 P2） ----
+   随默契值分阶段出现：解锁前完全不出现，解锁后只在 idle 时低频自发播放。
+   不发通知、不展示数据、不新增设置项；用户感知到的是「它偶尔眨眨眼、伸个懒腰」。
+   点击宠物时若已解锁「摸头回应」，会额外蹭一下。 */
+const GESTURES = [
+  { key: 'blink', cls: 'gest-blink', ms: 320 },
+  { key: 'stretch', cls: 'gest-stretch', ms: 1200 },
+  { key: 'yawn', cls: 'gest-yawn', ms: 1100 },
+  { key: 'paw', cls: 'gest-paw', ms: 950 },
+  { key: 'look', cls: 'gest-look', ms: 2250 },
+];
+let gestTimer = null;
+let gestAt = 0;
+function clearGesture() {
+  clearTimeout(gestTimer);
+  gestTimer = null;
+  GESTURES.forEach(g => pet.classList.remove(g.cls));
+  pet.classList.remove('gest-pat');
+}
+function playGesture(cls, ms) {
+  clearGesture();
+  pet.classList.add(cls);
+  gestTimer = setTimeout(() => { pet.classList.remove(cls); gestTimer = null; }, ms);
+}
+function gestureMaybe() {
+  if (!S || !S.settings) return;
+  if (petState !== 'idle' || walking || walkStarting || menuOpen || grown) return;
+  if (S.settings.dnd || S.settings.focusMode || document.hidden) return;
+  const now = Date.now();
+  if (now - gestAt < 45000) return;   // 最低间隔，避免小动作变成打扰
+  const pool = GESTURES.filter(g => warmGesture(g.key));
+  if (!pool.length || Math.random() > 0.35) return;
+  const g = pool[Math.floor(Math.random() * pool.length)];
+  gestAt = now;
+  playGesture(g.cls, g.ms);
 }
 
 /* ---- 主动搭话 ---- */
@@ -1038,6 +1193,8 @@ tListen('state-reset', async () => {
   noteInteraction('open');
   // 散步调度器：低频检查是否满足进入条件（默认关闭，需用户在菜单/设置中显式开启）
   setInterval(() => { walkMaybeStart(); }, 5000);
+  // 默契小动作调度器：12s 轮询，内部再以 45s 最低间隔与 35% 概率压制频率
+  setInterval(gestureMaybe, 12000);
 })();
 </script>
 </body>

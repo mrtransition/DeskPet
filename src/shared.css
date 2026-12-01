@@ -193,7 +193,7 @@ details.adv[open]>summary{margin-bottom:4px}
 .skin-del{flex:none;width:18px;height:18px;padding:0;line-height:1;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--t3);font-size:13px}
 .skin-del:hover{background:var(--err-bg);color:var(--err);border-color:#F0C7C7}
 .skin-badge{font-size:9px;border-radius:999px;padding:0 5px;line-height:15px;background:#EEF3FA;color:var(--t2);white-space:nowrap;flex:none}
-/* 皮肤维护工具：八态预览、映射选择与资源状态 */
+/* 皮肤维护工具：九态预览、映射选择与资源状态 */
 .skin-state-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin-top:9px;max-height:330px;overflow-y:auto;padding-right:2px}
 .skin-state-item{border:1px solid var(--line);border-radius:var(--r-lg);padding:6px;background:#fff;display:flex;flex-direction:column;gap:5px;min-width:0}
 .skin-state-item.warn{border-color:#F0DFC0;background:#FFFCF7}

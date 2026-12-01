@@ -150,8 +150,8 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="skin-cards" id="skinSel"></div>
           <details class="adv"><summary>换一个形象（可选）</summary>
           <div class="inline-opts" style="margin-top:9px">
-            <!-- 单张图片与 Codex 宠物导入入口已屏蔽：仅保留八态单图与皮肤包两种导入方式 -->
-            <button id="skinSheetPick" data-i18n="s44">导入八态单图（4×2 自动切割）</button>
+            <!-- 单张图片与 Codex 宠物导入入口已屏蔽：仅保留九态单图与皮肤包两种导入方式 -->
+            <button id="skinSheetPick" data-i18n="s44">导入九态单图（3×3 自动切割）</button>
             <button id="skinPackPick" data-i18n="s45">导入皮肤包（.zip：图集+状态机+音效，≤128 MB）</button>
             <button id="skinReset" data-i18n="s47">恢复内置矢量皮肤</button>
             <input id="skinSheetFile" type="file" accept="image/png,image/webp" hidden>
@@ -166,15 +166,15 @@ body { background: var(--bg); display: flex; flex-direction: column; }
               <button id="skinPackCancel" data-i18n="skp.cancel">取消</button>
             </div>
           </div>
-          <div class="fnote" id="skinFileInfo" data-i18n="s48">导入后优先替代内置矢量形象，仍保留拖拽 / 点击 / 提醒等窗口交互。自定义形象请使用「导入八态单图」（4×2 自动切割）或「导入皮肤包」（.deskpet-skin.zip）；单张图片与 Codex 宠物导入入口已关闭。</div>
-          <div class="fnote" data-i18n-html="h49">八态单图规则：单张图按 <b>4 列 × 2 行</b>排列，按行读取 8 个状态，顺序固定为 <code>idle / happy / sleep / work / click / drag / error / talk</code>。导入时逐格切割、裁掉格内留白，并统一画布和底边对齐，切换状态时角色不会跳动；背景需为透明或浅色棋盘格。</div>
-          <div class="fnote" data-i18n-html="h53">皮肤包规范见 <code>docs/皮肤与图集规范.md</code>：<code>skin.json</code>（name 必填，states 映射八态）+ 八态图片（png / gif / webp）+ 可选音效（ogg / mp3 / wav），整包 ≤128 MB、单文件 ≤64 MB、解压 ≤256 MB、≤200 个条目；缺失状态回退 <code>idle</code>。Codex 宠物导入入口已关闭。</div>
+          <div class="fnote" id="skinFileInfo" data-i18n="s48">导入后优先替代内置矢量形象，仍保留拖拽 / 点击 / 提醒等窗口交互。自定义形象请使用「导入九态单图」（3×3 自动切割）或「导入皮肤包」（.deskpet-skin.zip）；单张图片与 Codex 宠物导入入口已关闭。</div>
+          <div class="fnote" data-i18n-html="h49">九态单图规则：单张图按 <b>3 列 × 3 行</b>排列，按行读取 9 个状态，顺序固定为 <code>idle / happy / sleep / work / click / drag / error / talk / walk</code>，第 9 格是走路图。导入时逐格切割、裁掉格内留白，并统一画布和底边对齐，切换状态时角色不会跳动；背景需为透明或浅色棋盘格。</div>
+          <div class="fnote" data-i18n-html="h53">皮肤包规范见 <code>docs/皮肤与图集规范.md</code>：<code>skin.json</code>（name 必填，states 映射九态）+ 九态图片（png / gif / webp）+ 可选音效（ogg / mp3 / wav），整包 ≤128 MB、单文件 ≤64 MB、解压 ≤256 MB、≤200 个条目；缺失状态回退 <code>idle</code>（walk 除外）。Codex 宠物导入入口已关闭。</div>
           </details>
         </div>
         <details class="adv"><summary>更多形象工具（可选）</summary>
         <div class="sec">
           <h4><span data-i18n="bg.title">智能去除背景</span> <span class="tag" data-i18n="bg.tag">可选 · 纯色 / 简单背景</span></h4>
-          <div class="fnote" data-i18n="bg.note">可选步骤：选择 JPG / PNG / WebP 图片，自动去掉纯色或简单背景，生成透明 PNG 后再进入「八态单图」切割与对齐流程。仅适合白墙、绿幕、蓝幕等简单背景，无法处理发丝、毛发与半透明物体。</div>
+          <div class="fnote" data-i18n="bg.note">可选步骤：选择 JPG / PNG / WebP 图片（推荐 3 列 × 3 行九态单图），自动去掉纯色或简单背景，生成透明 PNG 后再进入「九态单图」切割与对齐流程。仅适合白墙、绿幕、蓝幕等简单背景，无法处理发丝、毛发与半透明物体。</div>
           <div class="inline-opts" style="margin-top:8px">
             <button id="bgPick" data-i18n="bg.pick">选择图片去背景（JPG / PNG / WebP）</button>
             <button id="bgClose" data-i18n="bg.close" hidden>收起预览</button>
@@ -198,7 +198,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             </div>
             <div class="bg-status" id="bgStatus"></div>
             <div class="btn-row">
-              <button id="bgApply" class="primary" data-i18n="bg.apply" disabled>应用结果并导入八态单图（4×2）</button>
+              <button id="bgApply" class="primary" data-i18n="bg.apply" disabled>应用结果并导入九态单图（3×3）</button>
               <button id="bgDownload" data-i18n="bg.download" disabled>下载透明 PNG</button>
               <button id="bgReset" data-i18n="bg.reset">恢复默认细项</button>
             </div>
@@ -219,7 +219,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <button id="skinAuditBtn" data-i18n="s60">重新检测</button>
             <button id="skinRepairBtn" data-i18n="s61">修复状态映射</button>
             <button id="skinPruneBtn" data-i18n="s62">清理未引用资源</button>
-            <button id="skinBatchPick" data-i18n="s63">批量导入八态图片</button>
+            <button id="skinBatchPick" data-i18n="s63">批量导入九态图片</button>
             <button id="skinMakePack" data-i18n="s64">以当前图片创建皮肤包</button>
             <button id="skinExportBtn" class="primary" data-i18n="s65">导出当前皮肤（.zip）</button>
           </div>
@@ -227,7 +227,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
           <div class="skin-state-grid" id="skinStateGrid"></div>
           <input id="skinStateFile" type="file" accept="image/gif,image/png,image/webp" hidden>
           <input id="skinBatchFiles" type="file" accept="image/gif,image/png,image/webp" multiple hidden>
-          <div class="fnote" data-i18n="s67">维护工具直接编辑当前皮肤包的状态映射与图片资源：可逐状态替换、批量导入八态图片（文件名匹配 idle / drag / click / talk / sleep / work / happy / error）、清理未引用文件并导出备份。导出的 .deskpet-skin.zip 可重新导入到任意 DeskPet。</div>
+          <div class="fnote" data-i18n="s67">维护工具直接编辑当前皮肤包的状态映射与图片资源：可逐状态替换、批量导入九态图片（文件名匹配 idle / drag / click / talk / sleep / work / happy / error / walk）、清理未引用文件并导出备份。导出的 .deskpet-skin.zip 可重新导入到任意 DeskPet。</div>
         </div>
         <div class="sec">
           <h4 data-i18n="s68">体型与层级</h4>
@@ -275,7 +275,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <div class="frow"><label data-i18n="walk.idle">触发前需要静置（秒，30–600）</label><input id="walkIdleSec" type="number" min="30" max="600" step="10"></div>
           </div>
           <div class="fnote" data-i18n="walk.note">仅在宠物处于待机 / 睡眠、免打扰关闭、未开启专注模式、前台没有全屏应用时触发；任何点击、拖拽、对话都会立刻叫停。散步只做水平移动，不跨越显示器，也不会越过工作区。</div>
-          <div class="fnote" data-i18n="walk.skinNote">走路的小模样来自形象本身：内置形象本来就会慢慢走；自己做的形象包要给我一张走路的图，单张图片就不散步啦。</div>
+          <div class="fnote" data-i18n="walk.skinNote">走路的小模样来自形象本身：内置形象本来就会慢慢走；自己做的形象包按 3×3 九宫格给我九张图，最后一张就是走路的；老的单张图片就不散步啦。</div>
           </details>
         </div>
         <div class="sec">
@@ -465,8 +465,8 @@ body { background: var(--bg); display: flex; flex-direction: column; }
         <details open>
           <summary data-i18n="n230.title">v2.3.0 新增了什么</summary>
           <ul>
-            <li data-i18n="n230.i1">智能去除背景：纯前端处理纯色 / 绿幕 / 蓝幕背景，原图与透明结果双栏预览，容差、羽化、采样带实时联动；结果可直接进入八态单图切割或导出 PNG</li>
-            <li data-i18n="n230.i2">皮肤导入入口收敛：仅保留「导入八态单图」与「导入皮肤包」，单张图片与 Codex 宠物导入入口已屏蔽，历史条目仍可切换 / 删除</li>
+            <li data-i18n="n230.i1">智能去除背景：纯前端处理纯色 / 绿幕 / 蓝幕背景，原图与透明结果双栏预览，容差、羽化、采样带实时联动；结果可直接进入九态单图（3×3）切割或导出 PNG</li>
+            <li data-i18n="n230.i2">皮肤导入入口收敛：仅保留「导入九态单图（3×3）」与「导入皮肤包」，单张图片与 Codex 宠物导入入口已屏蔽，历史条目仍可切换 / 删除</li>
             <li data-i18n="n230.i3">皮肤图片与音效外置到 skins/*.json，降低 data.json 体积，避免每次保存传输十几 MB 资源</li>
             <li data-i18n="n230.i4">同步中英文词条、自动裁剪 / 皮肤规范与 ROADMAP 文档</li>
           </ul>
@@ -516,9 +516,9 @@ body { background: var(--bg); display: flex; flex-direction: column; }
         <details>
           <summary data-i18n="s147">v2.1.1 新增了什么</summary>
           <ul>
-            <li data-i18n-html="h148">Codex 宠物：导入 <code>pet.json</code> + 1536×1872 图集（8 列 × 9 行、单格 192×208），九行按契约帧序播放并映射八态；可维护帧、时长与状态复用，并导出为 Codex 宠物包</li>
-            <li data-i18n-html="h150">八态单图：单张 4 列 × 2 行图片按行读取切成 <code>idle / happy / sleep / work / click / drag / error / talk</code>，逐格裁留白、统一画布、底边对齐</li>
-            <li data-i18n="s152">皮肤维护工具：八态诊断 / 修复、逐状态替换、批量导入、清理未引用资源、导出备份；皮肤包上限调整为 128 MB / 64 MB / 256 MB / 200 条目</li>
+            <li data-i18n-html="h148">Codex 宠物：导入 <code>pet.json</code> + 1536×1872 图集（8 列 × 9 行、单格 192×208），九行按契约帧序播放并映射到日常状态；可维护帧、时长与状态复用，并导出为 Codex 宠物包</li>
+            <li data-i18n-html="h150">九态单图：单张 3 列 × 3 行图片按行读取切成 <code>idle / happy / sleep / work / click / drag / error / talk / walk</code>，第 9 格是走路图，逐格裁留白、统一画布、底边对齐</li>
+            <li data-i18n="s152">皮肤维护工具：九态诊断 / 修复、逐状态替换、批量导入、清理未引用资源、导出备份；皮肤包上限调整为 128 MB / 64 MB / 256 MB / 200 条目</li>
           </ul>
         </details>
         <details>
@@ -536,7 +536,7 @@ body { background: var(--bg); display: flex; flex-direction: column; }
             <li data-i18n="s159">真实系统能力：透明无边框置顶宠物窗口（置顶/任务栏可见性可配置）、独立气泡窗口（智能上下翻转 + 尾巴箭头 + 跟随移动 + 边缘拖拽调宽）、系统托盘（左键唤起 / 右键菜单）、全局快捷键（Ctrl+Shift+Space 唤起、Ctrl+, 设置）、开机自启、点击穿透、失焦自动关闭并恢复原前台窗口</li>
             <li data-i18n="s160">我学会了一个字一个字地说话，也能随时停下来；聊得太久会把早先的话轻轻收一收，说得不顺时会自己再试一次。口令放在系统小盒子里，界面上看不到。</li>
             <li data-i18n="s161">v2.0 新增：工具调用闭环（函数调用 → 逐项授权 → 执行 → 结果回传 → 多轮续答，覆盖 OpenAI / Anthropic / Gemini 三协议）、皮肤包导入（zip：图集 + 状态机 + 提示音）、久坐/喝水提醒与免打扰时段、剪贴板感知、自动更新检查与手动安装、中英文界面切换（费用估算与出站审计 UI 已于 v2.1.2 移除）</li>
-            <li data-i18n="s162">其他功能：3 套性格 + 皮肤双向联动（含供应商绑定）、八态动画、拖拽与位置记忆、缩放、快捷动作、长期记忆带在身边、自然语言提醒（后台调度器，支持一次性/每日/每周/间隔）、免打扰与补发、主动搭话、会话持久化/检索/导出、配置导入导出与 ID 重映射</li>
+            <li data-i18n="s162">其他功能：3 套性格 + 皮肤双向联动（含供应商绑定）、九态动画、拖拽与位置记忆、缩放、快捷动作、长期记忆带在身边、自然语言提醒（后台调度器，支持一次性/每日/每周/间隔）、免打扰与补发、主动搭话、会话持久化/检索/导出、配置导入导出与 ID 重映射</li>
           </ul>
         </details>
         <details>
@@ -588,8 +588,8 @@ body { background: var(--bg); display: flex; flex-direction: column; }
 <script>
 'use strict';
 let editProvId = null, editPersId = null;
-// 与宠物八态动画保持一致，性格可选择切换时的进入动画。
-const ANIM_STATES = ['idle', 'happy', 'sleep', 'work', 'click', 'drag', 'error', 'talk'];
+// 与宠物九态动画保持一致，性格可选择切换时的进入动画。
+const ANIM_STATES = ['idle', 'happy', 'sleep', 'work', 'click', 'drag', 'error', 'talk', 'walk'];
 
 let currentTab = 'pet';
 function switchTab(tab) {
@@ -1235,14 +1235,16 @@ function renderSkinMaintenance() {
     const files = pack.files;
     const states = pack.states || {};
     const fileNames = Object.keys(files);
-    // walk 是可选状态：缺失只影响散步，不算皮肤包缺陷
+    // walk 是第九态：3×3 导入时在第 9 格提供；历史皮肤包没有走路图时散步不可用，但不算回退缺陷
     const missing = SKIN_STATE_LABELS.filter(([st]) => st !== 'walk' && (!states[st] || !files[states[st]]));
+    const noWalk = !states.walk || !files[states.walk];
     const refs = skinPackRefs(pack);
     const unreferenced = fileNames.filter(f => !refs.has(f));
     const total = fileNames.reduce((n, f) => n + skinDataBytes(files[f]), 0);
     const soundCount = Object.keys(pack.sounds || {}).length;
     let issues = [];
     if (missing.length) issues.push('<span style="color:var(--err)">' + t('d.stMissingN', { n: missing.length }) + '</span>' + t('d.stFallbackNote'));
+    if (noWalk) issues.push(t('d.stNoWalk'));
     if (unreferenced.length) issues.push(t('d.stUnref', { n: unreferenced.length }));
     if (!states.idle || !files[states.idle]) issues.push('<span style="color:var(--err)">' + t('d.stNoIdle') + '</span>');
     diag.innerHTML = t('d.packDiag', {
@@ -1256,9 +1258,9 @@ function renderSkinMaintenance() {
       const file = states[st];
       const src = (file && files[file]) || '';
       const idleFile = states.idle;
-      const optional = st === 'walk' && !src;
-      const status = optional ? 'optional' : (!src ? 'missing' : (st !== 'idle' && file === idleFile ? 'warn' : 'ok'));
-      const badge = optional ? t('d.stOptional') : (status === 'missing' ? t('d.stMissing') : (status === 'warn' ? t('d.stWarn') : t('d.stMapped')));
+      const walkMissing = st === 'walk' && !src;
+      const status = walkMissing ? 'optional' : (!src ? 'missing' : (st !== 'idle' && file === idleFile ? 'warn' : 'ok'));
+      const badge = walkMissing ? t('d.stOptional') : (status === 'missing' ? t('d.stMissing') : (status === 'warn' ? t('d.stWarn') : t('d.stMapped')));
       const card = el('div', 'skin-state-item ' + status);
       const head = el('div', 'skin-state-head');
       head.innerHTML = '<span class="skin-state-name">' + label + ' · ' + st + '</span><span class="skin-state-badge">' + badge + '</span>';
@@ -1296,7 +1298,7 @@ function renderSkinMaintenance() {
   if (cs && cs.data) {
     const bytes = skinDataBytes(cs.data);
     diag.innerHTML = '当前为单图形象：<b>' + esc(cs.name || '未命名') + '</b> · 约 ' + fmtBytes(bytes) +
-      '。单图会覆盖全部八态，暂不支持逐状态维护；walk 行走帧需单独提供，单图不参与散步。可点击「以当前图片创建皮肤包」后逐状态替换。';
+      '。单图会覆盖待机等日常状态，暂不支持逐状态维护；走路图（walk）需要单独提供，单图不参与散步。可点击「以当前图片创建皮肤包」后逐状态替换。';
     const card = el('div', 'skin-state-item ok');
     card.innerHTML = '<div class="skin-state-head"><span class="skin-state-name">当前形象</span><span class="skin-state-badge">单图</span></div>' +
       '<div class="skin-state-preview"><img alt="当前形象" src="' + cs.data + '"></div>';
@@ -1316,7 +1318,7 @@ const CODEX_STATE_LABELS = [
   ['idle', '待机'], ['drag', '拖拽'], ['click', '点击'], ['talk', '说话'],
   ['sleep', '睡眠'], ['work', '工作'], ['happy', '开心'], ['error', '错误'],
 ];
-// 与后台 codex_state_map 保持一致：Codex 行 -> DeskPet 八态的默认复用
+// 与后台 codex_state_map 保持一致：Codex 行 -> DeskPet 状态的默认复用
 const CODEX_STATE_DEFAULTS = {
   idle: 'idle', drag: 'running-right', click: 'jumping', talk: 'waiting',
   sleep: 'idle', work: 'running', happy: 'waving', error: 'failed',
@@ -1367,7 +1369,7 @@ function renderCodexMaintenance(pack) {
     (issues.length || missingKeys.length
       ? '<br><span style="color:var(--err)">契约检查：' + issues.join('；') +
         (issues.length && missingKeys.length ? '；' : '') +
-        (missingKeys.length ? missingKeys.length + ' 个八态映射缺失' : '') + '</span>'
+        (missingKeys.length ? missingKeys.length + ' 个状态映射缺失' : '') + '</span>'
       : '<br><span style="color:var(--ok)">✓ 符合 Codex Pet Contract（8×9 / 192×208 / 行序正确）</span>');
 
   rows.forEach(row => {
@@ -1452,11 +1454,11 @@ function renderCodexMaintenance(pack) {
     grid.appendChild(card);
   });
 
-  // 八态复用关系：每个 DeskPet 状态指向某一行
+  // 状态复用关系：每个 DeskPet 状态指向某一行
   const mapCard = el('div', 'skin-state-item ok');
   mapCard.style.gridColumn = '1 / -1';
   const names = rows.map(r => r.name);
-  mapCard.innerHTML = '<div class="skin-state-head"><span class="skin-state-name">八态复用</span>' +
+  mapCard.innerHTML = '<div class="skin-state-head"><span class="skin-state-name">状态复用</span>' +
     '<span class="skin-state-badge">状态 → 行</span></div>';
   CODEX_STATE_LABELS.forEach(([st, label]) => {
     const line = el('div', 'frow');
@@ -1539,7 +1541,7 @@ $id('skinRepairBtn').addEventListener('click', () => {
   const changed = [];
   SKIN_STATE_LABELS.forEach(([st]) => {
     const cur = oldStates[st];
-    // walk 是可选素材：缺失时保持缺失，不能用 idle 顶替，否则会出现「待机图在滑动」的假走路
+    // walk 是第九态，但没有独立走路图时保持缺失，不能用 idle 顶替，否则会出现「待机图在滑动」的假走路
     if (st === 'walk' && !(typeof cur === 'string' && files[cur])) return;
     const pick = (typeof cur === 'string' && files[cur]) ? cur : fallback;
     if (pick !== cur) changed.push(st);
@@ -1550,7 +1552,7 @@ $id('skinRepairBtn').addEventListener('click', () => {
   saveState(); renderPetTab();
   toast(changed.length
     ? '已修复 ' + changed.length + ' 个状态：' + changed.join(', ')
-    : '八态映射已完整（walk 为可选）' + (extra.length ? '（已忽略 ' + extra.length + ' 个未知状态）' : ''), 'ok');
+    : '九态映射已完整（走路图需单独提供）' + (extra.length ? '（已忽略 ' + extra.length + ' 个未知状态）' : ''), 'ok');
 });
 $id('skinPruneBtn').addEventListener('click', () => {
   const pack = S.settings.skinPack;
@@ -1672,7 +1674,7 @@ $id('skinBatchFiles').addEventListener('change', async e => {
   }
   if (!loaded.length) { toast('没有可导入的 GIF / APNG / WebP 图片', 'warn'); return; }
   let entry = S.settings.activeSkin ? findCustomSkin(S.settings.activeSkin) : null;
-  // Codex 宠物与单图形象结构不同，批量八态导入另起一个皮肤包条目
+  // Codex 宠物与单图形象结构不同，批量九态导入另起一个皮肤包条目
   if (entry && entry.type === 'pack' && entry.pack && entry.pack.format === 'codex') entry = null;
   let pack = packOfEntry(entry);
   if (!pack) {
@@ -1716,10 +1718,10 @@ $id('skinFile')?.addEventListener('change', e => {
   e.target.value = '';
   toast(t('s48_off'), 'warn');
 });
-/* 八态单图落库：切割结果 → 可维护皮肤包（原图与去背景两条导入路径共用）。
+/* 九态单图落库：切割结果 → 可维护皮肤包（原图与去背景两条导入路径共用）。
    extra.source 记录切割来源；extra.background 记录去背景细项，便于追溯。 */
-function saveEightStateSkin(info, base, extra) {
-  const name = base || '八态皮肤';
+function saveNineStateSkin(info, base, extra) {
+  const name = base || '九态皮肤';
   const sheet = {
     layout: info.layout,
     order: info.order.slice(),
@@ -1745,18 +1747,18 @@ function saveEightStateSkin(info, base, extra) {
   return entry;
 }
 
-/* 八态单图：按 4×2 规则切割成 8 张状态图，直接生成可维护的皮肤包 */
+/* 九态单图：按 3×3 规则切割成 9 张状态图（第 9 张为 walk 走路图） */
 $id('skinSheetPick').addEventListener('click', () => $id('skinSheetFile').click());
 $id('skinSheetFile').addEventListener('change', e => {
   const f = e.target.files[0];
   e.target.value = '';
   const bad = petImageFileOk(f);
   if (bad) { if (f) toast(bad, 'warn'); return; }
-  petImageSplitEight(f).then(info => {
-    const base = safeSkinFileName(f.name, '八态皮肤').replace(/\.[^.]+$/, '') || '八态皮肤';
-    saveEightStateSkin(info, base, { source: f.name });
-    toast('已导入八态单图：' + base + ' · 4×2 切割为 8 张（' + info.order.join(' / ') + '）', 'ok');
-  }).catch(err => toast('八态单图切割失败：' + (err && err.message ? err.message : err), 'err'));
+  petImageSplitNine(f).then(info => {
+    const base = safeSkinFileName(f.name, '九态皮肤').replace(/\.[^.]+$/, '') || '九态皮肤';
+    saveNineStateSkin(info, base, { source: f.name });
+    toast('已导入九态单图：' + base + ' · 3×3 切割为 9 张（' + info.order.join(' / ') + '）', 'ok');
+  }).catch(err => toast('九态单图切割失败：' + (err && err.message ? err.message : err), 'err'));
 });
 /* -002：皮肤包由后台解压校验，界面只拿到已转成 data URL 的资源 */
 $id('skinPackPick').addEventListener('click', () => $id('skinPackFile').click());
@@ -1809,7 +1811,7 @@ $id('skinPackFile').addEventListener('change', e => {
       if (src) $id('skinPackPreviewImg').src = src;
       $id('skinPackPreviewMeta').innerHTML =
         '名称：' + esc(name) + ' · 版本：' + esc(pack.version || '1.0') + '<br>' +
-        '状态：' + states.length + '/9（walk 可选） · ' + esc(states.join(', ')) + '<br>' +
+        '状态：' + states.length + '/9（九态模型：8 个日常状态 + walk 走路图） · ' + esc(states.join(', ')) + '<br>' +
         '音效：' + sounds.length + ' 个 · 资源：' + kb + ' KB' +
         (dup ? '<br><b style="color:var(--err)">检测到同名皮肤包「' + esc(name) + '」，确认导入将覆盖旧条目。</b>' : '');
       $id('skinPackPreview').hidden = false;
@@ -1936,7 +1938,7 @@ function petImageRaster(source, cap) {
   }));
 }
 
-// P2 透明度分流 + P3 背景基调：返回与底色不同的内容掩码，供裁剪与八态单图切割共用
+// P2 透明度分流 + P3 背景基调：返回与底色不同的内容掩码，供裁剪与九态单图切割共用
 function petBuildContentMask(px, sw, sh) {
   let alphaSeen = 0;
   for (let i = 3; i < px.length; i += 4) {
@@ -1986,7 +1988,7 @@ function petBuildContentMask(px, sw, sh) {
 }
 
 /*
-  自动裁剪内容（单图形象、批量八态与 Codex 单帧共用）。流水线：
+  自动裁剪内容（单图形象、批量九态与 Codex 单帧共用）。流水线：
   P1 归一化 → P2 透明度分流 → P3 背景基调 → P4 行列投影 → P5 段内定框 → P6 图集保护 → P7 输出
   详细定义与验收数据见 docs/自动裁剪规范.md。
 */
@@ -2079,12 +2081,12 @@ function petImageAnalyze(f) {
   }));
 }
 
-/* 八态单图规则：4 列 × 2 行，按行读取，状态顺序固定。
+/* 九态单图规则：3 列 × 3 行，按行读取，状态顺序固定；第 9 格是 walk 走路图。
    切割只依赖格子位置、不读取文件名，因此顺序必须唯一且写进文档。 */
-const EIGHT_STATE_SHEET = {
-  cols: 4,
-  rows: 2,
-  order: ['idle', 'happy', 'sleep', 'work', 'click', 'drag', 'error', 'talk'],
+const NINE_STATE_SHEET = {
+  cols: 3,
+  rows: 3,
+  order: ['idle', 'happy', 'sleep', 'work', 'click', 'drag', 'error', 'talk', 'walk'],
 };
 
 // 从段计数中挑出内容最多的 need 个区间，再按坐标排序（滤掉边缘噪点形成的碎段）
@@ -2114,15 +2116,16 @@ function petMaskBox(mask, sw, x0, x1, y0, y1) {
 }
 
 /*
-  八态单图切割：复用自动裁剪的掩码与行列投影，选出 4 列 × 2 行共 8 格；
-  每格取内容包围盒后放到统一画布上（水平居中、底边对齐），避免切换状态时角色跳动。
+  九态单图切割：复用自动裁剪的掩码与行列投影，选出 3 列 × 3 行共 9 格；
+  第 9 格固定为 walk 走路图。每格取内容包围盒后放到统一画布上
+  （水平居中、底边对齐），避免切换状态时角色跳动。
 */
-function petImageSplitEight(f) {
+function petImageSplitNine(f) {
   return petImageRaster(f).then(({ img, dataUrl, w, h, sw, sh, scale, px, mime, name }) => {
     if (petImageIsAnimated(dataUrl, mime, name)) {
-      throw new Error('八态单图请使用静态 PNG / WebP（动图无法按格切割）');
+      throw new Error('九态单图请使用静态 PNG / WebP（动图无法按格切割）');
     }
-    // 防止把 Codex 的 8×9 图集误投到八态单图入口：两者都含多个格子，但行序契约不同
+    // 防止把 Codex 的 8×9 图集误投到九态单图入口：两者都含多个格子，但行序契约不同
     if (Math.min(sw, sh) >= PET_CROP.atlasMinSide
       && Math.abs(sw / sh - PET_CROP.atlasRatio) <= PET_CROP.atlasRatioTol) {
       throw new Error('检测到 8×9 Codex 图集，请使用「导入 Codex 宠物」');
@@ -2136,10 +2139,10 @@ function petImageSplitEight(f) {
     }
     const colRuns = petSplitRuns(colCnt, Math.max(PET_CROP.minRunPx, Math.round(sh * PET_CROP.colShare)));
     const rowRuns = petSplitRuns(rowCnt, Math.max(PET_CROP.minRunPx, Math.round(sw * PET_CROP.rowShare)));
-    const cols = petRankRuns(colRuns, colCnt, EIGHT_STATE_SHEET.cols);
-    const rows = petRankRuns(rowRuns, rowCnt, EIGHT_STATE_SHEET.rows);
+    const cols = petRankRuns(colRuns, colCnt, NINE_STATE_SHEET.cols);
+    const rows = petRankRuns(rowRuns, rowCnt, NINE_STATE_SHEET.rows);
     if (!cols || !rows) {
-      throw new Error('未识别出 4 列 × 2 行的八态排版，请确认 8 个角色彼此分开且背景为透明 / 浅色');
+      throw new Error('未识别出 3 列 × 3 行的九态排版，请确认 9 个角色彼此分开且背景为透明 / 浅色');
     }
 
     const minArea = Math.max(PET_CROP.debrisMinPx, Math.round(sw * sh / PET_CROP.debrisDivisor));
@@ -2149,13 +2152,13 @@ function petImageSplitEight(f) {
         const row = rows[ri], col = cols[ci];
         const box = petMaskBox(mask, sw, col.a, col.b, row.a, row.b);
         if (!box || box.n < minArea) {
-          throw new Error('第 ' + (ri + 1) + ' 行第 ' + (ci + 1) + ' 格内容过少，无法按八态单图切割');
+          throw new Error('第 ' + (ri + 1) + ' 行第 ' + (ci + 1) + ' 格内容过少，无法按九态单图切割');
         }
         boxes.push(box);
       }
     }
 
-    // 统一画布：取 8 格中最大的内容尺寸，每格水平居中、底边对齐
+    // 统一画布：取 9 格中最大的内容尺寸，每格水平居中、底边对齐
     const margin = PET_CROP.marginPx;
     const maxW = Math.max(...boxes.map(b => b.w));
     const maxH = Math.max(...boxes.map(b => b.h));
@@ -2171,20 +2174,20 @@ function petImageSplitEight(f) {
       const dy = margin + (maxH - box.h);
       og.drawImage(img, box.x / scale, box.y / scale, box.w / scale, box.h / scale, dx, dy, box.w, box.h);
       return {
-        state: EIGHT_STATE_SHEET.order[i],
+        state: NINE_STATE_SHEET.order[i],
         data: out.toDataURL('image/png'),
         width: outW,
         height: outH,
         box: { x: Math.round(box.x / scale), y: Math.round(box.y / scale), w: Math.round(box.w / scale), h: Math.round(box.h / scale) },
       };
     });
-    return { states, width: w, height: h, layout: '4x2', order: EIGHT_STATE_SHEET.order.slice(), common: { width: outW, height: outH } };
+    return { states, width: w, height: h, layout: '3x3', order: NINE_STATE_SHEET.order.slice(), common: { width: outW, height: outH } };
   });
 }
 
 /* ============ 智能去除背景（可选步骤，纯前端路径 A） ============
    见 docs/方案：将极简图片背景去除工具合并到 DeskPet.md。
-   处理链：选择图片 → 双栏预览 / 调参 → 应用结果并导入八态单图（4×2）或导出透明 PNG。
+   处理链：选择图片 → 双栏预览 / 调参 → 应用结果并导入九态单图（3×3）或导出透明 PNG。
    算法位于 background-remover.js，本段只负责文件、画布与细项联动。 */
 const BG_REMOVE = Object.freeze({ maxSide: 1600, tolerance: 32, feather: 2, edgeSample: 12 });
 let bgState = null, bgTimer = null, bgJob = 0;
@@ -2319,7 +2322,7 @@ $id('bgReset').addEventListener('click', () => {
 $id('bgApply').addEventListener('click', () => {
   if (!bgState || !bgState.result || !bgState.info) { toast(t('bg.needResult'), 'warn'); return; }
   const data = $id('bgCanvasOut').toDataURL('image/png');
-  const stem = safeSkinFileName(bgState.name, '八态皮肤').replace(/\.[^.]+$/, '') || '八态皮肤';
+  const stem = safeSkinFileName(bgState.name, '九态皮肤').replace(/\.[^.]+$/, '') || '九态皮肤';
   const base = cut(stem, 30) + (bgIsEn() ? '-no-bg' : '-去背景');
   const source = bgState.name;
   const background = {
@@ -2329,8 +2332,8 @@ $id('bgApply').addEventListener('click', () => {
     color: bgState.info.backgroundColor.slice(),
     removedRatio: Math.round(bgState.info.removedRatio * 1000) / 1000,
   };
-  petImageSplitEight(data).then(info => {
-    saveEightStateSkin(info, base, { source, background });
+  petImageSplitNine(data).then(info => {
+    saveNineStateSkin(info, base, { source, background });
     toast(t('bg.applied', { name: base }), 'ok');
     bgClosePanel();
   }).catch(err => toast(t('bg.applyFail', { msg: bgErrText(err) }), 'err'));

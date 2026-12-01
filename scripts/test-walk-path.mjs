@@ -40,4 +40,36 @@ assert.equal(hidpi.margin, 60);
 assert.equal(hidpi.edge, 40);
 assert.ok(hidpi.stepCss <= 4);
 
-console.log('桌面散步路径规划：全部用例通过');
+// 6) P2 缓动补偿：窗口右跳时精灵先左偏，缩放后仍与屏幕位移一致
+assert.deepEqual(WalkPath.easing(1, 3, 200), { enabled: true, offsetPx: -3, durationMs: 200, scale: 1 });
+assert.equal(WalkPath.easing(-1, 3, 200).offsetPx, 3);
+assert.equal(WalkPath.easing(1, 3, 200, { scale: 1.5 }).offsetPx, -2);
+assert.deepEqual(WalkPath.easing(1, 3, 200, { enabled: false }), {
+  enabled: false, offsetPx: 0, durationMs: 200, scale: 1,
+});
+assert.equal(WalkPath.easing(1, 3, 100).durationMs, 200);
+assert.equal(WalkPath.easing(1, 3, 900).durationMs, 400);
+assert.equal(WalkPath.easing(1, 0, 200).enabled, false);
+
+// 7) P2 多显示器：边界与 dpi 换算
+assert.deepEqual(WalkPath.bounds(0, 1920, 1), { minX: 0, maxX: 1920, dpi: 1, edge: 20, margin: 30 });
+assert.equal(WalkPath.bounds(-1920, 0, 2).margin, 60);
+assert.equal(WalkPath.bounds(0, 3840, 2).edge, 40);
+assert.equal(WalkPath.bounds(500, 100, 1).maxX, 500, 'maxX 小于 minX 时应收敛到 minX');
+// 混合 DPI：后端乘当前 dpi 后应还原为起步时的物理步长
+assert.equal(WalkPath.stepFor(3, 1, 2), 1.5);
+assert.equal(WalkPath.stepFor(3, 2, 1), 6);
+assert.equal(WalkPath.stepFor(3, 1, undefined), 3);
+assert.equal(WalkPath.stepFor(3, 1, 2) * 2, 3);
+assert.equal(WalkPath.stepFor(3, 2, 1) * 1, 6);
+
+// 8) P2 实时边界：宠物换到另一台显示器后按新工作区判断掉头，不沿用旧边界
+const moved = WalkPath.bounds(1920, 3840, 1.5);
+assert.equal(moved.edge, 30);
+assert.equal(moved.margin, 45);
+const live = WalkPath.plan({ x: 2000, minX: 1920, maxX: 3840, dpi: 1.5 }, {}, fixed([0.8, 0.5]));
+Object.assign(live, moved);
+assert.deepEqual(WalkPath.turn(3830, 1, live, false, false), { dir: -1, turned: true });
+assert.deepEqual(WalkPath.turn(2500, 1, live, false, false), { dir: 1, turned: false });
+
+console.log('桌面散步路径规划（P1 + P2）：全部用例通过');
